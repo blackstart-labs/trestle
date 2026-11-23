@@ -190,7 +190,7 @@ func (s *Server) documentGraph(w http.ResponseWriter, r *http.Request, session *
 }
 
 func (s *Server) deleteDocument(w http.ResponseWriter, r *http.Request, session *AuthenticatedSession) {
-	ids, _, ok := s.scope(w, r, session, false, "document_id")
+	ids, _, ok := s.scope(w, r, session, true, "document_id")
 	if !ok {
 		return
 	}

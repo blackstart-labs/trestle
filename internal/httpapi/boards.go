@@ -130,7 +130,7 @@ func (s *Server) saveBoard(w http.ResponseWriter, r *http.Request, session *Auth
 }
 
 func (s *Server) deleteBoard(w http.ResponseWriter, r *http.Request, session *AuthenticatedSession) {
-	ids, _, ok := s.scope(w, r, session, false, "board_id")
+	ids, _, ok := s.scope(w, r, session, true, "board_id")
 	if !ok {
 		return
 	}
