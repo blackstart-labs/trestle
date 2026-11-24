@@ -25,7 +25,16 @@ func (s *Server) listBoards(w http.ResponseWriter, r *http.Request, session *Aut
 		}
 	}
 	kind := r.URL.Query().Get("kind")
-	list, more, err := boards.List(r.Context(), s.Pool, ids[0], r.URL.Query().Get("archived") == "true", offset, kind)
+	if kind != "" && kind != "diagram" && kind != "whiteboard" {
+		badRequest(w, "Kind must be diagram or whiteboard")
+		return
+	}
+	archived := r.URL.Query().Get("archived")
+	if archived != "" && archived != "true" && archived != "false" {
+		badRequest(w, "Archived must be true or false")
+		return
+	}
+	list, more, err := boards.List(r.Context(), s.Pool, ids[0], archived == "true", offset, kind)
 	if err != nil {
 		internal(w, "failed to list boards", err)
 		return
@@ -82,6 +91,10 @@ func (s *Server) saveBoard(w http.ResponseWriter, r *http.Request, session *Auth
 	status := http.StatusCreated
 	if len(ids) == 1 && req.CreationKey == uuid.Nil {
 		badRequest(w, "A unique creation_key UUID is required to safely retry creation")
+		return
+	}
+	if len(ids) == 1 && req.Archived {
+		badRequest(w, "New boards cannot start archived")
 		return
 	}
 	if len(ids) > 1 {

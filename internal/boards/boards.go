@@ -238,6 +238,9 @@ func Save(ctx context.Context, pool *pgxpool.Pool, actor, ws, id, creationKey uu
 		if creationKey == uuid.Nil {
 			return Board{}, errors.New("A creation key is required")
 		}
+		if archived {
+			return Board{}, errors.New("New boards cannot start archived")
+		}
 		b, err = scan(tx.QueryRow(ctx, "INSERT INTO boards (workspace_id,title,kind,scene,created_by,creation_key) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (creation_key) DO NOTHING RETURNING "+columns+", scene", ws, strings.TrimSpace(title), kind, scene, actor, creationKey), true)
 		if errors.Is(err, pgx.ErrNoRows) {
 			b, err = scan(tx.QueryRow(ctx, "SELECT "+columns+", scene FROM boards WHERE creation_key=$1 AND workspace_id=$2 AND created_by=$3 AND title=$4 AND kind=$5 AND scene=$6 AND version=1", creationKey, ws, actor, strings.TrimSpace(title), kind, scene), true)
