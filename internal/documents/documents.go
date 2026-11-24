@@ -312,8 +312,11 @@ func Delete(ctx context.Context, pool *pgxpool.Pool, actor, ws, id uuid.UUID) er
 		return err
 	}
 	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, "SELECT id FROM workspaces WHERE id=$1 FOR UPDATE", ws); err != nil {
+		return err
+	}
 	var parentID *uuid.UUID
-	err = tx.QueryRow(ctx, "SELECT parent_id FROM documents WHERE workspace_id=$1 AND id=$2", ws, id).Scan(&parentID)
+	err = tx.QueryRow(ctx, "SELECT parent_id FROM documents WHERE workspace_id=$1 AND id=$2 FOR UPDATE", ws, id).Scan(&parentID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return pgx.ErrNoRows
 	}
