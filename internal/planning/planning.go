@@ -174,7 +174,7 @@ func Save(ctx context.Context, pool *pgxpool.Pool, actor, ws, id uuid.UUID, in I
 			return Item{}, ErrInvalid
 		}
 		var exists bool
-		e = tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM planning_items WHERE workspace_id=$1 AND id=$2 AND kind=$3 AND NOT archived)", ws, *in.ParentID, expected).Scan(&exists)
+		e = tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM planning_items WHERE workspace_id=$1 AND id=$2 AND kind=$3 AND ($4 OR NOT archived))", ws, *in.ParentID, expected, in.Archived).Scan(&exists)
 		if e != nil {
 			return Item{}, e
 		}
