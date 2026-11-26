@@ -568,12 +568,19 @@ export const excalidrawExport = whiteboardExport;
 
 export function convertWhiteboardJSON(elements: any[]): BoardObject[] {
   const out: BoardObject[] = [];
+  let totalPoints = 0;
   for (const e of elements) {
-    if (e.isDeleted) continue;
-    const x = Math.max(0, Math.min(3900, Math.round(Number(e.x) || 0)));
-    const y = Math.max(0, Math.min(3900, Math.round(Number(e.y) || 0)));
-    const w = Math.max(20, Math.min(1000, Math.round(Number(e.width) || 100)));
-    const h = Math.max(20, Math.min(1000, Math.round(Number(e.height) || 60)));
+    if (e.isDeleted || out.length >= 500) continue;
+    const x = Math.max(0, Math.min(3980, Math.round(Number(e.x) || 0)));
+    const y = Math.max(0, Math.min(3980, Math.round(Number(e.y) || 0)));
+    const w = Math.max(
+      20,
+      Math.min(1000, 4000 - x, Math.round(Number(e.width) || 100)),
+    );
+    const h = Math.max(
+      20,
+      Math.min(1000, 4000 - y, Math.round(Number(e.height) || 60)),
+    );
     if (e.type === "freedraw" || e.type === "line" || e.type === "arrow") {
       const pts: Point[] = (e.points || []).map((p: any) => ({
         x: Math.max(
@@ -585,7 +592,8 @@ export function convertWhiteboardJSON(elements: any[]): BoardObject[] {
           Math.min(4000, Math.round(y + (Array.isArray(p) ? p[1] : p.y || 0))),
         ),
       }));
-      if (pts.length >= 2) {
+      if (pts.length >= 2 && totalPoints + pts.length <= 20000) {
+        totalPoints += pts.length;
         out.push({
           id: crypto.randomUUID(),
           kind: "stroke",
@@ -649,19 +657,27 @@ export function convertDiagramXML(xmlText: string): BoardObject[] {
     if (vertex === "1" && geom) {
       const x = Math.max(
         0,
-        Math.min(3900, Math.round(Number(geom.getAttribute("x") || 0))),
+        Math.min(3980, Math.round(Number(geom.getAttribute("x") || 0))),
       );
       const y = Math.max(
         0,
-        Math.min(3900, Math.round(Number(geom.getAttribute("y") || 0))),
+        Math.min(3980, Math.round(Number(geom.getAttribute("y") || 0))),
       );
       const w = Math.max(
         20,
-        Math.min(1000, Math.round(Number(geom.getAttribute("width") || 120))),
+        Math.min(
+          1000,
+          4000 - x,
+          Math.round(Number(geom.getAttribute("width") || 120)),
+        ),
       );
       const h = Math.max(
         20,
-        Math.min(1000, Math.round(Number(geom.getAttribute("height") || 60))),
+        Math.min(
+          1000,
+          4000 - y,
+          Math.round(Number(geom.getAttribute("height") || 60)),
+        ),
       );
       const value = cell.getAttribute("value") || "";
       const style = cell.getAttribute("style") || "";
