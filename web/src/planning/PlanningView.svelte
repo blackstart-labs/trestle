@@ -190,7 +190,7 @@
         { ...draft, archived: archive, creation_key: creationKey },
       );
       setItem(data);
-      await relations();
+      await Promise.all([relations(), load()]);
       success = archive ? "Plan archived." : "Plan saved.";
     } catch (e) {
       error = message(e);
