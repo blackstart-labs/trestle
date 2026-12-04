@@ -205,9 +205,11 @@ test("imported whiteboard and diagram elements stay within 4000x4000 bounds", ()
   expect(validateScene({ version: 1, elements: wb })).toBe(true);
 
   const diag = convertDiagramXML(
-    `<mxGraphModel><root><mxCell id="2" value="Edge" vertex="1"><mxGeometry x="3700" y="3800" width="500" height="500" as="geometry"/></mxCell></root></mxGraphModel>`,
+    `<mxGraphModel><root><mxCell id="2" value="&lt;b&gt;Edge&lt;/b&gt;&lt;scr&lt;script&gt;ipt&gt;x&lt;/script&gt;" vertex="1"><mxGeometry x="3700" y="3800" width="500" height="500" as="geometry"/></mxCell></root></mxGraphModel>`,
   );
   expect(diag).toHaveLength(1);
+  expect(diag[0].text).not.toContain("<script");
+  expect(diag[0].text).toContain("Edge");
   expect(diag[0].x + diag[0].width).toBeLessThanOrEqual(4000);
   expect(diag[0].y + diag[0].height).toBeLessThanOrEqual(4000);
   expect(validateScene({ version: 1, elements: diag })).toBe(true);
