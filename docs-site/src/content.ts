@@ -130,6 +130,25 @@ export const SECTIONS: DocSection[] = [
     ]
   },
   {
+    id: "planning",
+    title: "Planning, OKRs & Cycles",
+    category: "Projects & Planning",
+    badge: "Roadmap",
+    summary: "Goals, objectives, key results, cycles, and modules linked directly to canonical tasks.",
+    metaTitle: "Planning, OKRs, Cycles & Modules | Trestle Documentation",
+    metaDescription: "Organize high-level goals, objectives, measurable key results, sprint cycles, and feature modules with automatic task completion rollups.",
+    keywords: [
+      "planning",
+      "okr",
+      "goals",
+      "objectives",
+      "key results",
+      "cycles",
+      "modules",
+      "roadmap"
+    ]
+  },
+  {
     id: "tasks-overview",
     title: "Tasks & Human Keys",
     category: "Tasks & Workflows",
@@ -198,18 +217,18 @@ export const SECTIONS: DocSection[] = [
   },
   {
     id: "time-tracking",
-    title: "Live Time Tracking",
+    title: "Live Time Tracking & Reports",
     category: "Tasks & Workflows",
     badge: "Live",
-    summary: "Live timer and timesheet logging with persistent background state and board indicators.",
-    metaTitle: "Live Time Tracking, Stopwatch & Timesheets | Trestle Documentation",
-    metaDescription: "Track work in real-time with Trestle's persistent live stopwatch, top-bar status pill, timesheet history logging, work notes, and board status indicators.",
+    summary: "Server-authoritative timer with pause/resume, timesheet logging, and CSV time reports.",
+    metaTitle: "Live Time Tracking, Pause/Resume & Timesheet Reports | Trestle Documentation",
+    metaDescription: "Track work in real-time with Trestle's server-authoritative stopwatch, pause/resume support, timesheet history logging, and CSV exportable time reports.",
     keywords: [
       "live time tracking",
       "task stopwatch",
-      "persistent timer",
-      "timesheet logging",
-      "work notes",
+      "pause resume timer",
+      "time reports",
+      "csv timesheet export",
       "billable hours",
       "project time tracking"
     ]
