@@ -128,6 +128,11 @@ func TestBoardDelete(t *testing.T) {
 	b := ptExpect(t, c.do("POST", base, body), http.StatusCreated).JSON(t)
 	id := b["id"].(string)
 
+	member := app.createUser("boardmember", "board-member-pw", "Member")
+	ptExpect(t, c.do("POST", fmt.Sprintf("/api/v1/workspaces/%s/members", ws), map[string]any{"username": member.Username, "role": "member"}), http.StatusCreated)
+	memberClient := app.login("boardmember", "board-member-pw")
+	ptExpect(t, memberClient.do("DELETE", base+"/"+id, nil), http.StatusForbidden)
+
 	ptExpect(t, c.do("DELETE", base+"/"+id, nil), http.StatusNoContent)
 	ptExpect(t, c.do("GET", base+"/"+id, nil), http.StatusNotFound)
 	ptExpect(t, c.do("DELETE", base+"/"+id, nil), http.StatusNotFound)

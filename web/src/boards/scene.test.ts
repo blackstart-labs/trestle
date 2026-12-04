@@ -3,6 +3,8 @@ import {
   arrowEnds,
   bounds,
   connectorPath,
+  convertDiagramXML,
+  convertWhiteboardJSON,
   duplicateSelection,
   moveObject,
   moveSelection,
@@ -191,4 +193,22 @@ test("duplicating a selection remaps attached arrows and groups", () => {
   expect(shapes).toHaveLength(2);
   expect(shapes.every((e) => e.group && e.group !== "g")).toBe(true);
   expect(new Set(shapes.map((e) => e.group)).size).toBe(1);
+});
+
+test("imported whiteboard and diagram elements stay within 4000x4000 bounds", () => {
+  const wb = convertWhiteboardJSON([
+    { type: "rectangle", x: 3800, y: 3900, width: 600, height: 400 },
+  ]);
+  expect(wb).toHaveLength(1);
+  expect(wb[0].x + wb[0].width).toBeLessThanOrEqual(4000);
+  expect(wb[0].y + wb[0].height).toBeLessThanOrEqual(4000);
+  expect(validateScene({ version: 1, elements: wb })).toBe(true);
+
+  const diag = convertDiagramXML(
+    `<mxGraphModel><root><mxCell id="2" value="Edge" vertex="1"><mxGeometry x="3700" y="3800" width="500" height="500" as="geometry"/></mxCell></root></mxGraphModel>`,
+  );
+  expect(diag).toHaveLength(1);
+  expect(diag[0].x + diag[0].width).toBeLessThanOrEqual(4000);
+  expect(diag[0].y + diag[0].height).toBeLessThanOrEqual(4000);
+  expect(validateScene({ version: 1, elements: diag })).toBe(true);
 });

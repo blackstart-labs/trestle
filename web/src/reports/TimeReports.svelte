@@ -95,7 +95,7 @@
         { cache: "no-store" },
       );
       if (!res.ok) {
-        const d = await res.json();
+        const d = await res.json().catch(() => null);
         throw new Error(d?.error?.message || "Could not export this report.");
       }
       const url = URL.createObjectURL(await res.blob());

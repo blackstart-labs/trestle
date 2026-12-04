@@ -412,8 +412,57 @@
 
       if (res.status === 200) {
         const data = await res.json();
-        tasks = data.tasks || [];
-        total = data.total || 0;
+        let loaded: Task[] = data.tasks || [];
+        const serverTotal: number = data.total || 0;
+
+        if (
+          view === "board" &&
+          !statusIdFilter &&
+          statusFilter === "all" &&
+          serverTotal > loaded.length
+        ) {
+          let base = `/api/v1/workspaces/${workspace.id}/projects/${project.id}/tasks?limit=${BOARD_LIMIT}&offset=0`;
+          if (labelFilter) {
+            base += `&label_id=${encodeURIComponent(labelFilter)}`;
+          }
+          if (assigneeFilter) {
+            base += `&assignee_id=${encodeURIComponent(assigneeFilter)}`;
+          }
+          if (milestoneFilter) {
+            base += `&milestone_id=${encodeURIComponent(milestoneFilter)}`;
+          }
+          const colUrls =
+            projectStatuses.length > 0
+              ? projectStatuses.map(
+                  (s) => `${base}&status_id=${encodeURIComponent(s.id)}`,
+                )
+              : categoryOrder.map(
+                  (c) => `${base}&status=${encodeURIComponent(c)}`,
+                );
+          const colResults = await Promise.all(
+            colUrls.map(async (colUrl) => {
+              const r = await fetch(colUrl, {
+                headers: { Accept: "application/json" },
+                cache: "no-store",
+              });
+              if (!r.ok) return [] as Task[];
+              const body = await r.json();
+              return (body.tasks || []) as Task[];
+            }),
+          );
+          const byId = new Map<string, Task>();
+          for (const colTasks of colResults) {
+            for (const t of colTasks) {
+              byId.set(t.id, t);
+            }
+          }
+          if (byId.size > 0) {
+            loaded = [...byId.values()];
+          }
+        }
+
+        tasks = loaded;
+        total = serverTotal;
       } else if (res.status === 404) {
         errorMessage = "Project or workspace not found.";
       } else {
@@ -498,6 +547,9 @@
             createStatusId = defaultStatus.id;
           }
           void loadCategoryTotals();
+          if (view === "board" && total > tasks.length) {
+            void loadTasks();
+          }
         }
       }
     } catch {
@@ -838,25 +890,6 @@
           };
         }
 
-        if (
-          statusTotals &&
-          oldStatusId &&
-          newStatusId &&
-          oldStatusId !== newStatusId
-        ) {
-          statusTotals = {
-            ...statusTotals,
-            [oldStatusId]: Math.max(0, (statusTotals[oldStatusId] || 1) - 1),
-            [newStatusId]: (statusTotals[newStatusId] || 0) + 1,
-          };
-        } else if (categoryTotals && oldCategory !== newCategory) {
-          categoryTotals = {
-            ...categoryTotals,
-            [oldCategory]: Math.max(0, (categoryTotals[oldCategory] || 1) - 1),
-            [newCategory]: (categoryTotals[newCategory] || 0) + 1,
-          };
-        }
-
         void loadCategoryTotals();
       } else {
         errorMessage = "Could not update task status.";
@@ -894,23 +927,6 @@
         successMessage = `Task ${task.human_key} deleted.`;
         if (selectedTask?.id === task.id) {
           selectedTask = null;
-        }
-        if (statusTotals && task.status_id) {
-          statusTotals = {
-            ...statusTotals,
-            [task.status_id]: Math.max(
-              0,
-              (statusTotals[task.status_id] || 1) - 1,
-            ),
-          };
-        } else if (categoryTotals && task.status) {
-          categoryTotals = {
-            ...categoryTotals,
-            [task.status as Category]: Math.max(
-              0,
-              (categoryTotals[task.status as Category] || 1) - 1,
-            ),
-          };
         }
         if (statusTotals && task.status_id) {
           statusTotals = {
@@ -1961,8 +1977,8 @@
   {:else}
     {#if total > tasks.length}
       <p class="board-note">
-        Showing the first {tasks.length} of {total} tasks. Use filters to narrow the
-        board.
+        Showing {tasks.length} of {total} tasks (up to {BOARD_LIMIT} newest per column).
+        Use filters to narrow the board.
       </p>
     {/if}
     <div

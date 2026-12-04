@@ -140,7 +140,7 @@ func Save(ctx context.Context, pool *pgxpool.Pool, actor, ws, id uuid.UUID, in I
 	}
 	if in.ParentID != nil {
 		var valid bool
-		err = tx.QueryRow(ctx, `WITH RECURSIVE ancestors AS (SELECT id,parent_id FROM documents WHERE workspace_id=$1 AND id=$2 AND NOT archived UNION SELECT d.id,d.parent_id FROM documents d JOIN ancestors a ON d.id=a.parent_id WHERE d.workspace_id=$1) SELECT EXISTS(SELECT 1 FROM ancestors) AND NOT EXISTS(SELECT 1 FROM ancestors WHERE id=$3)`, ws, *in.ParentID, id).Scan(&valid)
+		err = tx.QueryRow(ctx, `WITH RECURSIVE ancestors AS (SELECT id,parent_id FROM documents WHERE workspace_id=$1 AND id=$2 AND ($4 OR NOT archived) UNION SELECT d.id,d.parent_id FROM documents d JOIN ancestors a ON d.id=a.parent_id WHERE d.workspace_id=$1) SELECT EXISTS(SELECT 1 FROM ancestors) AND NOT EXISTS(SELECT 1 FROM ancestors WHERE id=$3)`, ws, *in.ParentID, id, in.Archived).Scan(&valid)
 		if err != nil {
 			return Document{}, err
 		}
@@ -312,8 +312,11 @@ func Delete(ctx context.Context, pool *pgxpool.Pool, actor, ws, id uuid.UUID) er
 		return err
 	}
 	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, "SELECT id FROM workspaces WHERE id=$1 FOR UPDATE", ws); err != nil {
+		return err
+	}
 	var parentID *uuid.UUID
-	err = tx.QueryRow(ctx, "SELECT parent_id FROM documents WHERE workspace_id=$1 AND id=$2", ws, id).Scan(&parentID)
+	err = tx.QueryRow(ctx, "SELECT parent_id FROM documents WHERE workspace_id=$1 AND id=$2 FOR UPDATE", ws, id).Scan(&parentID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return pgx.ErrNoRows
 	}

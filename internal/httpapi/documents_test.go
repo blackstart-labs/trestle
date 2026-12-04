@@ -146,6 +146,11 @@ func TestDocumentDelete(t *testing.T) {
 	parent := ptExpect(t, c.do("POST", base, map[string]any{"title": "Parent Doc", "creation_key": uuid.NewString()}), 201).JSON(t)
 	child := ptExpect(t, c.do("POST", base, map[string]any{"title": "Child Doc", "parent_id": parent["id"], "creation_key": uuid.NewString()}), 201).JSON(t)
 
+	member := app.createUser("docmember", "doc-member-pw", "Member")
+	ptExpect(t, c.do("POST", fmt.Sprintf("/api/v1/workspaces/%s/members", ws), map[string]any{"username": member.Username, "role": "member"}), 201)
+	memberClient := app.login("docmember", "doc-member-pw")
+	ptExpect(t, memberClient.do("DELETE", base+"/"+parent["id"].(string), nil), 403)
+
 	// Delete parent; child should be re-parented to nil
 	ptExpect(t, c.do("DELETE", base+"/"+parent["id"].(string), nil), 204)
 	ptExpect(t, c.do("GET", base+"/"+parent["id"].(string), nil), 404)

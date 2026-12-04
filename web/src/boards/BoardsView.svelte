@@ -136,11 +136,14 @@
     }
   }
   function canLeave() {
-    if (saving) return false;
-    if (dirty && canEdit) {
-      void save(false);
-    }
-    return true;
+    return (
+      !saving &&
+      (!dirty ||
+        !canEdit ||
+        confirm(
+          "Discard unsaved board changes? Export the drawing first if you want to keep your draft.",
+        ))
+    );
   }
   function back() {
     if (!canLeave()) return;

@@ -740,3 +740,121 @@ test("clicking colored rail segment filters tasks and board columns reflect stat
     );
   });
 });
+
+test("board view fetches per-column tasks when total exceeds board limit", async () => {
+  localStorage.clear();
+  const statuses = [
+    {
+      id: "s-backlog",
+      project_id: "proj-1",
+      workspace_id: "ws-1",
+      name: "Backlog",
+      category: "backlog",
+      color: "#4c544c",
+      position: 0,
+    },
+    {
+      id: "s-done",
+      project_id: "proj-1",
+      workspace_id: "ws-1",
+      name: "Done",
+      category: "completed",
+      color: "#26633b",
+      position: 1,
+    },
+  ];
+  const baseTask = {
+    workspace_id: "ws-1",
+    project_id: "proj-1",
+    project_key: "WEB",
+    description: "",
+    priority: "medium" as const,
+    due_date: null,
+    created_by: "u-1",
+    created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+  };
+  const olderBacklogTask = {
+    ...baseTask,
+    id: "t-old-backlog",
+    task_number: 5,
+    human_key: "WEB-5",
+    title: "Older backlog task",
+    status: "backlog" as const,
+    status_id: "s-backlog",
+  };
+  const recentDoneTask = {
+    ...baseTask,
+    id: "t-recent-done",
+    task_number: 386,
+    human_key: "WEB-386",
+    title: "Recent done task",
+    status: "completed" as const,
+    status_id: "s-done",
+  };
+
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string) => {
+      const url = String(input);
+      if (url.endsWith("/statuses")) {
+        return new Response(JSON.stringify({ statuses }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (url.includes("limit=1&")) {
+        if (url.includes("status_id=s-backlog")) {
+          return new Response(JSON.stringify({ tasks: [], total: 1 }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        return new Response(JSON.stringify({ tasks: [], total: 385 }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (url.includes("limit=100") && url.includes("status_id=s-backlog")) {
+        return new Response(
+          JSON.stringify({ tasks: [olderBacklogTask], total: 1 }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url.includes("limit=100") && url.includes("status_id=s-done")) {
+        return new Response(
+          JSON.stringify({ tasks: [recentDoneTask], total: 385 }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url.includes("/tasks")) {
+        return new Response(
+          JSON.stringify({ tasks: [recentDoneTask], total: 386 }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response(JSON.stringify({}), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }),
+  );
+
+  render(TasksView, {
+    workspace: {
+      id: "ws-1",
+      name: "Acme",
+      slug: "acme",
+      role: "owner",
+    },
+    project: mockProject,
+  });
+
+  await screen.findByText("Recent done task");
+  await fireEvent.click(screen.getByRole("button", { name: /board/i }));
+
+  await waitFor(() => {
+    expect(screen.getByText("Older backlog task")).toBeTruthy();
+    expect(screen.getByText("Recent done task")).toBeTruthy();
+  });
+});
