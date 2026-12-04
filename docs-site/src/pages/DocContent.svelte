@@ -239,7 +239,22 @@
       <li><strong>Drag and Drop:</strong> Drag task cards smoothly between columns to update status.</li>
       <li><strong>Keyboard Moves:</strong> Focus any card and press <code>Alt + ←</code> or <code>Alt + →</code> to advance work without a mouse.</li>
       <li><strong>Quick Add Slots:</strong> Click <strong>+ Add Task</strong> at the bottom of any column to create tasks directly in that workflow stage.</li>
+      <li><strong>Large Project Sync:</strong> When a project has more than 100 tasks, Board view loads up to 100 tasks per status column in parallel so every column stays in sync with the top progress rail and column counts.</li>
     </ul>
+
+  {:else if sectionId === "planning"}
+    <h1>Planning, OKRs &amp; Cycles</h1>
+    <p class="lead">Structure high-level company Goals, Objectives, measurable Key Results, time-boxed Cycles, and feature Modules linked directly to canonical tasks.</p>
+
+    <h2>Hierarchy &amp; Types</h2>
+    <ul>
+      <li><strong>Goals &amp; Objectives:</strong> Top-level strategic initiatives and nested objectives with owner assignment, target dates, and status tracking (<code>planned</code>, <code>active</code>, <code>at_risk</code>, <code>blocked</code>, <code>completed</code>, <code>cancelled</code>).</li>
+      <li><strong>Key Results:</strong> Quantitative metrics attached to Objectives with configurable <code>target</code> and <code>actual</code> values that automatically roll up average progress to parent Objectives and Goals.</li>
+      <li><strong>Cycles &amp; Modules:</strong> Project-scoped sprint iterations and functional modules. Each task can belong to at most one Cycle and one Module at a time.</li>
+    </ul>
+
+    <h2>Linking Canonical Tasks</h2>
+    <p>Planning items never duplicate tasks. Search and link existing project tasks directly from the Planning inspector to see live <strong>total</strong>, <strong>completed</strong>, and <strong>cancelled</strong> task rollups.</p>
 
   {:else if sectionId === "custom-statuses"}
     <h1>Workflow Statuses</h1>
@@ -321,9 +336,17 @@
     <p>Track work in real-time as you do it:</p>
     <ul>
       <li><strong>1-Click Start:</strong> Start tracking from the Task Detail Drawer, Kanban Board cards, or List view rows.</li>
-      <li><strong>Global Header Indicator:</strong> An active live indicator in the top header displays your live ticking timer (<code>HH:MM:SS</code>), task key, and 1-click stop or discard controls across the whole app.</li>
-      <li><strong>Persistent State:</strong> Active timers survive browser refreshes and page navigation via safe local storage.</li>
-      <li><strong>Automatic Calculation:</strong> Stopping a timer calculates exact elapsed hours and records the entry immediately.</li>
+      <li><strong>Pause &amp; Resume:</strong> Pause your active timer during breaks without creating duplicate entries or losing elapsed time, then resume right where you left off.</li>
+      <li><strong>Global Header Indicator:</strong> An active live indicator in the top header displays your live ticking timer (<code>HH:MM:SS</code>), task key, and 1-click pause/resume, stop, or discard controls across the whole app.</li>
+      <li><strong>Server-Authoritative State:</strong> One active timer per user is enforced by the server and synced across browser tabs and devices.</li>
+      <li><strong>Automatic Calculation:</strong> Stopping a timer subtracts paused duration, computes exact elapsed hours, and records the time log atomically.</li>
+    </ul>
+
+    <h2>Time Reports &amp; CSV Export</h2>
+    <p>Open <strong>Time reports</strong> from the workspace sidebar to audit recorded hours:</p>
+    <ul>
+      <li>Filter by quick presets (<strong>Today</strong>, <strong>This week</strong>, <strong>This month</strong>) or custom date ranges up to 367 days, plus Project and Team Member filters (for Owners/Admins).</li>
+      <li>Export filtered timesheets directly to <strong>CSV</strong> (<code>trestle-timesheet.csv</code>) with formula-injection protection.</li>
     </ul>
 
     <h2>Timesheet History & Manual Entry</h2>
@@ -449,8 +472,8 @@
     <p>Maintain complete ownership of your visual artifacts with standard formats:</p>
     <ul>
       <li><strong>Export Formats:</strong> Export drawings as standalone vector <code>.svg</code>, high-resolution <code>.png</code>, or full JSON/XML source.</li>
-      <li><strong>Import Support:</strong> Import standard diagram XML or whiteboard JSON files directly into your workspace.</li>
-      <li><strong>Permanent Deletion:</strong> Safely archive or permanently delete drawings with audit logging and modal confirmations.</li>
+      <li><strong>Import Support:</strong> Import standard diagram XML or whiteboard JSON files directly into your workspace with automatic <code>4000×4000</code> canvas bounds clamping and inert plain-text label sanitization.</li>
+      <li><strong>Permanent Deletion:</strong> Workspace <strong>Owners</strong> and <strong>Admins</strong> can archive or permanently delete drawings with audit logging and modal confirmations.</li>
     </ul>
 
   {:else if sectionId === "documents"}
@@ -477,7 +500,7 @@
     <ul>
       <li><strong>Immutable Revisions:</strong> Every save creates a restorable snapshot in the revision history modal.</li>
       <li><strong>Knowledge Graph:</strong> View an interactive SVG network visualization of your workspace’s document connections.</li>
-      <li><strong>Sub-Tree Safe Deletion:</strong> Deleting a parent document automatically re-parents its child notes to prevent orphaned data.</li>
+      <li><strong>Sub-Tree Safe Deletion:</strong> Workspace <strong>Owners</strong> and <strong>Admins</strong> can permanently delete documents; child notes are automatically re-parented to the deleted note’s parent so no sub-tree is orphaned.</li>
     </ul>
 
   {:else if sectionId === "self-hosting"}
