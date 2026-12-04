@@ -687,6 +687,9 @@ export function convertDiagramXML(xmlText: string): BoardObject[] {
       else if (style.includes("cylinder")) kind = "database";
       else if (style.includes("shape=note")) kind = "note";
       else if (style.includes("text")) kind = "text";
+      const text = (
+        parser.parseFromString(value, "text/html").body.textContent || ""
+      ).slice(0, 200);
       out.push({
         id: crypto.randomUUID(),
         kind,
@@ -694,7 +697,7 @@ export function convertDiagramXML(xmlText: string): BoardObject[] {
         y,
         width: w,
         height: h,
-        text: value.replace(/<[^>]*>/g, "").slice(0, 200),
+        text,
         color: "ink",
         fill: "none",
         strokeWidth: 2,
