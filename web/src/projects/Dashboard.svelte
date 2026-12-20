@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { parseCalendarDate } from "../lib/calendar";
   import Button from "../ui/Button.svelte";
   import Feedback from "../ui/Feedback.svelte";
   import Icon, { type IconName } from "../ui/Icon.svelte";
@@ -62,14 +63,15 @@
     today.getDate(),
   );
 
-  function parseDue(value: string): Date | null {
-    const [y, m, d] = value.split("-").map(Number);
-    if (!y || !m || !d) return null;
-    return new Date(y, m - 1, d);
+  // Local calendar arithmetic avoids skipped or repeated day labels across DST.
+  function dateAtOffset(offset: number) {
+    const date = new Date(startOfToday);
+    date.setDate(date.getDate() + offset);
+    return date;
   }
 
   function daysFromToday(value: string): number | null {
-    const due = parseDue(value);
+    const due = parseCalendarDate(value);
     if (!due) return null;
     return Math.round((due.getTime() - startOfToday.getTime()) / DAY);
   }
@@ -96,7 +98,7 @@
   // Seven days starting today: how many open tasks fall due on each.
   const week = $derived.by(() =>
     Array.from({ length: 7 }, (_, i) => {
-      const date = new Date(startOfToday.getTime() + i * DAY);
+      const date = dateAtOffset(i);
       const count = openTasks.filter(
         (t) => t.due_date && daysFromToday(t.due_date) === i,
       ).length;
@@ -163,7 +165,7 @@
   });
   const ticks = $derived(
     Array.from({ length: SPAN }, (_, i) => {
-      const date = new Date(startOfToday.getTime() + i * DAY);
+      const date = dateAtOffset(i);
       return {
         i,
         day: date.getDate(),

@@ -66,10 +66,10 @@ func Router(pool *pgxpool.Pool, timeout time.Duration, cfg config.Config, assets
 	mux.HandleFunc("GET /api/v1/instance/domain", s.auth(s.getInstanceDomain))
 	mux.HandleFunc("PUT /api/v1/instance/domain", s.auth(s.updateInstanceDomain))
 	mux.HandleFunc("PATCH /api/v1/me", s.auth(s.updateProfile))
-	mux.HandleFunc("GET /api/v1/me/avatar", s.getUserAvatar)
+	mux.HandleFunc("GET /api/v1/me/avatar", s.auth(s.getUserAvatar))
 	mux.HandleFunc("PUT /api/v1/me/avatar", s.auth(s.setUserAvatar))
 	mux.HandleFunc("DELETE /api/v1/me/avatar", s.auth(s.deleteUserAvatar))
-	mux.HandleFunc("GET /api/v1/users/{user_id}/avatar", s.getUserAvatar)
+	mux.HandleFunc("GET /api/v1/users/{user_id}/avatar", s.auth(s.getUserAvatar))
 	mux.HandleFunc("GET /api/v1/workspaces", s.auth(s.listWorkspaces))
 	mux.HandleFunc("POST /api/v1/workspaces", s.auth(s.createWorkspace))
 	const ws = "/api/v1/workspaces/{workspace_id}"
@@ -114,6 +114,7 @@ func Router(pool *pgxpool.Pool, timeout time.Duration, cfg config.Config, assets
 	mux.HandleFunc("GET "+p, s.auth(s.getProject))
 	mux.HandleFunc("PATCH "+p, s.auth(s.updateProject))
 	mux.HandleFunc("POST "+p+"/archive", s.auth(s.archiveProject))
+	mux.HandleFunc("POST "+p+"/restore", s.auth(s.restoreProject))
 	mux.HandleFunc("GET "+p+"/image", s.auth(s.getProjectImage))
 	mux.HandleFunc("PUT "+p+"/image", s.auth(s.setProjectImage))
 	mux.HandleFunc("DELETE "+p+"/image", s.auth(s.deleteProjectImage))
@@ -215,12 +216,16 @@ func internal(w http.ResponseWriter, msg string, err error) {
 // decodeJSON reads a JSON body. It answers 415 for a non-JSON content type,
 // 400 for malformed JSON and 422 for a wrong shape, then returns false.
 func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
+	return decodeJSONLimit(w, r, dst, maxBody)
+}
+
+func decodeJSONLimit(w http.ResponseWriter, r *http.Request, dst any, limit int64) bool {
 	mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if mt != "application/json" && !(strings.HasPrefix(mt, "application/") && strings.HasSuffix(mt, "+json")) {
 		writeError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", "Expected request with `Content-Type: application/json`")
 		return false
 	}
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
 	if err != nil {
 		writeError(w, http.StatusRequestEntityTooLarge, "payload_too_large", "Request body too large")
 		return false

@@ -39,7 +39,19 @@ async function setup(page: Page, role = "owner") {
           { id: "ws", name: "Engineering", slug: "engineering", role },
         ],
       });
-    if (path.endsWith("/projects")) return json({ projects: [project] });
+    if (path.endsWith("/projects")) {
+      const archived =
+        new URL(request.url()).searchParams.get("include_archived") === "true";
+      return json({ projects: !project.archived || archived ? [project] : [] });
+    }
+    if (
+      path.endsWith("/projects/core/archive") ||
+      path.endsWith("/projects/core/restore")
+    ) {
+      expect(request.headers()["x-csrf-token"]).toBe("csrf");
+      project = { ...project, archived: path.endsWith("/archive") };
+      return json(project);
+    }
     if (path.endsWith("/projects/core") && request.method() === "PATCH") {
       expect(request.headers()["x-csrf-token"]).toBe("csrf");
       const patch = request.postDataJSON();
@@ -277,4 +289,38 @@ test.describe("touch project editing", () => {
       page.getByRole("heading", { name: "Touch project", exact: true }),
     ).toBeVisible();
   });
+});
+
+test("project archives have a reversible, discoverable recovery workflow", async ({
+  page,
+}) => {
+  await setup(page);
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Archive project Core" }).click();
+  await expect(
+    page.getByRole("heading", { name: "No projects yet" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Archived projects" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Core", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Restore project" }).click();
+  await expect(
+    page.getByRole("heading", { name: "No archived projects" }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Active projects", exact: true })
+    .click();
+  await expect(page.getByRole("button", { name: "Open tasks" })).toBeVisible();
+});
+
+test("archive controls are hidden from non-managers", async ({ page }) => {
+  await setup(page, "member");
+  await expect(
+    page.getByRole("button", { name: "Archive project Core" }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Archived projects" }).click();
+  await expect(
+    page.getByRole("heading", { name: "No archived projects" }),
+  ).toBeVisible();
 });

@@ -2009,14 +2009,14 @@
       right: 0;
     }
     .editor-toolbar {
-      flex-wrap: wrap;
-      overflow: visible;
+      flex-wrap: nowrap;
+      overflow-x: auto;
       min-height: 0;
-      align-items: flex-start;
+      align-items: center;
     }
     .tool-group {
-      flex: 0 1 auto;
-      flex-wrap: wrap;
+      flex: none;
+      flex-wrap: nowrap;
       min-width: 0;
       border-right: 0;
       padding-inline: 0 var(--space-2);

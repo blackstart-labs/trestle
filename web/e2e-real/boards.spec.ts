@@ -10,7 +10,7 @@ test("real sign-in, diagram persistence, concurrent edits and archive/restore", 
     .getByLabel("Password", { exact: true })
     .fill("board-browser-test-only");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await page.getByRole("link", { name: "Boards", exact: true }).click();
+  await page.getByRole("link", { name: "Diagrams", exact: true }).click();
   await page.getByRole("button", { name: "New diagram", exact: true }).click();
   const title = `Release flow ${Date.now()}`;
   await page.getByLabel("Board title", { exact: true }).fill(title);
@@ -30,11 +30,11 @@ test("real sign-in, diagram persistence, concurrent edits and archive/restore", 
     page.getByText("All changes saved", { exact: true }),
   ).toBeVisible();
   await page.reload();
-  await page.getByRole("link", { name: "Boards", exact: true }).click();
+  await page.getByRole("link", { name: "Diagrams", exact: true }).click();
   await page
     .getByRole("article")
     .filter({ has: page.getByRole("heading", { name: title, exact: true }) })
-    .getByRole("button", { name: "Open board", exact: true })
+    .getByRole("button", { name: "Open", exact: true })
     .click();
   await expect(page.locator('svg[aria-label="Board canvas"] text')).toHaveText(
     "Build and test",

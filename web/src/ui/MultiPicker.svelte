@@ -14,6 +14,7 @@
 
 <script lang="ts">
   import { tick } from "svelte";
+  import { resumeTab } from "../lib/focus";
   import Icon from "./Icon.svelte";
   import { floating, uid } from "../lib/floating";
   import { pop, shrink } from "../lib/motion";
@@ -50,6 +51,7 @@
   let active = $state(0);
   let trigger = $state<HTMLButtonElement | null>(null);
   let input = $state<HTMLInputElement | null>(null);
+  let list = $state<HTMLElement | null>(null);
 
   const results = $derived.by(() => {
     const q = query.trim().toLowerCase();
@@ -65,6 +67,17 @@
       !items.some((i) => i.label.toLowerCase() === query.trim().toLowerCase()),
   );
   const rowCount = $derived(results.length + (canCreate ? 1 : 0));
+
+  $effect(() => {
+    if (active >= rowCount) active = Math.max(0, rowCount - 1);
+  });
+
+  async function scrollActive() {
+    await tick();
+    list
+      ?.querySelector<HTMLElement>(`[id="${listId}-${active}"]`)
+      ?.scrollIntoView?.({ block: "nearest" });
+  }
 
   async function openPicker() {
     if (disabled) return;
@@ -82,12 +95,14 @@
   }
 
   function activate(index: number) {
+    if (index < 0 || index >= rowCount || disabled) return;
     if (index < results.length) {
       const item = results[index];
       ontoggle(item.value, !selected.includes(item.value));
-    } else if (canCreate) {
+    } else if (canCreate && index === results.length) {
       oncreate?.(query.trim());
       query = "";
+      active = 0;
     }
   }
 
@@ -95,9 +110,11 @@
     if (e.key === "ArrowDown") {
       e.preventDefault();
       if (rowCount) active = (active + 1) % rowCount;
+      void scrollActive();
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
       if (rowCount) active = (active - 1 + rowCount) % rowCount;
+      void scrollActive();
     } else if (e.key === "Enter") {
       e.preventDefault();
       activate(active);
@@ -107,6 +124,7 @@
       close();
     } else if (e.key === "Tab") {
       close(false);
+      resumeTab(e, trigger);
     }
   }
 </script>
@@ -120,6 +138,7 @@
   title={label}
   aria-haspopup="listbox"
   aria-expanded={open}
+  aria-controls={open ? listId : undefined}
   {disabled}
   onclick={() => (open ? close() : openPicker())}
 >
@@ -144,7 +163,9 @@
         role="combobox"
         aria-expanded="true"
         aria-controls={listId}
-        aria-activedescendant={rowCount ? `${listId}-${active}` : undefined}
+        aria-activedescendant={rowCount && active < rowCount
+          ? `${listId}-${active}`
+          : undefined}
         aria-label={searchLabel}
         placeholder={searchLabel}
         autocomplete="off"
@@ -153,6 +174,7 @@
     </div>
     <ul
       id={listId}
+      bind:this={list}
       class="list"
       role="listbox"
       aria-label={label}
@@ -368,6 +390,7 @@
       width: var(--control-height);
       min-height: var(--control-height);
     }
+    .search input,
     .row {
       min-height: var(--control-height);
     }

@@ -1,3 +1,5 @@
+import { parseCalendarDate } from "./calendar";
+
 /** Up to two initials for an avatar. */
 export function initials(name?: string | null): string {
   if (!name) return "?";
@@ -47,9 +49,9 @@ export function relativeTime(iso: string, now = Date.now()): string {
 
 /** Short calendar date for a YYYY-MM-DD due date, without timezone drift. */
 export function formatDueDate(value: string): string {
-  const [y, m, d] = value.split("-").map(Number);
-  if (!y || !m || !d) return value;
-  return new Date(y, m - 1, d).toLocaleDateString(undefined, {
+  const date = parseCalendarDate(value);
+  if (!date) return value;
+  return date.toLocaleDateString(undefined, {
     month: "short",
     day: "numeric",
   });
@@ -58,9 +60,8 @@ export function formatDueDate(value: string): string {
 /** Whether a YYYY-MM-DD due date is before today in local time. */
 export function isOverdue(value: string | null, today = new Date()): boolean {
   if (!value) return false;
-  const [y, m, d] = value.split("-").map(Number);
-  if (!y || !m || !d) return false;
-  const due = new Date(y, m - 1, d);
+  const due = parseCalendarDate(value);
+  if (!due) return false;
   const start = new Date(
     today.getFullYear(),
     today.getMonth(),

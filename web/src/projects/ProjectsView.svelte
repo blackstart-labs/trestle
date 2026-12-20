@@ -36,6 +36,9 @@
   let errorMessage = $state<string | null>(null);
   let successMessage = $state<string | null>(null);
   let query = $state("");
+  let archivedView = $state(false);
+  let listFailed = $state(false);
+  let changingProject = $state<string | null>(null);
   let editingProject = $state<Project | null>(null);
 
   // Live progress per project, read with bounded limit=1 count queries.
@@ -82,6 +85,8 @@
   let createDescription = $state("");
   let createImage = $state("");
   let createImagePreview = $state("");
+  let readingImage = $state(false);
+  let imageRevision = 0;
   let slugManual = $state(false);
   let keyManual = $state(false);
   let creating = $state(false);
@@ -138,21 +143,34 @@
   function handleImageFile(e: Event) {
     const input = e.target as HTMLInputElement;
     const file = input.files?.[0];
-    if (!file) return;
+    if (!file || creating) return;
+    input.value = "";
     if (file.size > 5 * 1024 * 1024) {
       createError = "Image must be 5 MB or smaller.";
       return;
     }
-    const blobUrl = URL.createObjectURL(file);
-    createImagePreview = blobUrl;
+    clearCreateImage();
+    const revision = ++imageRevision;
+    readingImage = true;
+    createError = null;
+    createImagePreview = URL.createObjectURL(file);
     const reader = new FileReader();
     reader.onload = () => {
+      if (revision !== imageRevision) return;
       createImage = reader.result as string;
+      readingImage = false;
+    };
+    reader.onerror = () => {
+      if (revision !== imageRevision) return;
+      clearCreateImage();
+      createError = "Could not read the image. Choose it again.";
     };
     reader.readAsDataURL(file);
   }
 
   function clearCreateImage() {
+    imageRevision++;
+    readingImage = false;
     createImage = "";
     if (createImagePreview) {
       URL.revokeObjectURL(createImagePreview);
@@ -162,7 +180,22 @@
 
   function closeCreate() {
     if (creating) return;
+    if (
+      (createName.trim() ||
+        createSlug.trim() ||
+        createKey.trim() ||
+        createDescription.trim() ||
+        createImagePreview) &&
+      !confirm("Discard this unsaved project?")
+    )
+      return;
     showCreate = false;
+    createName = "";
+    createSlug = "";
+    createKey = "";
+    createDescription = "";
+    slugManual = false;
+    keyManual = false;
     createError = null;
     clearCreateImage();
   }
@@ -170,15 +203,21 @@
   export async function loadProjects() {
     loading = true;
     errorMessage = null;
+    listFailed = false;
     try {
-      const res = await fetch(`/api/v1/workspaces/${workspace.id}/projects`, {
-        headers: { Accept: "application/json" },
-        cache: "no-store",
-      });
+      const res = await fetch(
+        `/api/v1/workspaces/${workspace.id}/projects${archivedView ? "?include_archived=true" : ""}`,
+        {
+          headers: { Accept: "application/json" },
+          cache: "no-store",
+        },
+      );
       if (res.status === 200) {
         const data = await res.json();
-        projects = data.projects || [];
-        void loadStats(projects);
+        projects = (data.projects || []).filter(
+          (project: Project) => project.archived === archivedView,
+        );
+        if (!archivedView) void loadStats(projects);
       } else if (res.status === 404) {
         errorMessage = "Workspace not found or access denied.";
       } else {
@@ -187,12 +226,21 @@
     } catch {
       errorMessage = "Could not load projects. Please check your connection.";
     } finally {
+      listFailed = errorMessage !== null;
       loading = false;
     }
   }
 
+  function switchArchiveView(archived: boolean) {
+    if (loading || changingProject || archived === archivedView) return;
+    archivedView = archived;
+    query = "";
+    void loadProjects();
+  }
+
   async function handleCreateProject(e: Event) {
     e.preventDefault();
+    if (creating || readingImage) return;
     createError = null;
 
     const trimmedName = createName.trim();
@@ -271,14 +319,15 @@
     }
   }
 
-  async function handleArchiveProject(project: Project) {
+  async function changeArchiveState(project: Project, archive: boolean) {
+    if (changingProject) return;
     if (
+      archive &&
       !confirm(
-        `Archive "${project.name}"? It will be removed from the projects list. Archived projects are kept, not deleted.`,
+        `Archive "${project.name}"? It leaves the active projects list but keeps its tasks. You can restore it from Archived projects.`,
       )
-    ) {
+    )
       return;
-    }
 
     const csrf = getCsrfToken();
     if (!csrf) {
@@ -286,26 +335,31 @@
       return;
     }
 
+    changingProject = project.id;
+    errorMessage = null;
     try {
       const res = await fetch(
-        `/api/v1/workspaces/${workspace.id}/projects/${project.id}/archive`,
+        `/api/v1/workspaces/${workspace.id}/projects/${project.id}/${archive ? "archive" : "restore"}`,
         {
           method: "POST",
-          headers: {
-            "X-CSRF-Token": csrf,
-            Accept: "application/json",
-          },
+          headers: { "X-CSRF-Token": csrf, Accept: "application/json" },
         },
       );
-
-      if (res.status === 200) {
-        projects = projects.filter((p) => p.id !== project.id);
-        successMessage = `Project "${project.name}" archived.`;
-      } else {
-        errorMessage = "Failed to archive project.";
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        throw new Error(
+          data?.error?.message || "Could not update project. Try again.",
+        );
       }
-    } catch {
-      errorMessage = "Network error while archiving project.";
+      projects = projects.filter((p) => p.id !== project.id);
+      successMessage = `${project.name} ${archive ? "archived" : "restored"}.`;
+    } catch (error) {
+      errorMessage =
+        error instanceof Error
+          ? error.message
+          : "Could not update project. Try again.";
+    } finally {
+      changingProject = null;
     }
   }
 
@@ -324,16 +378,34 @@
     </div>
     {#if canManageProjects}
       <div class="page-actions">
-        <Button variant="primary" onclick={() => (showCreate = true)}>
-          {#snippet children()}
-            <Icon name="plus" size={16} />
-            New project
-          {/snippet}
-        </Button>
+        {#if !archivedView}
+          <Button variant="primary" onclick={() => (showCreate = true)}>
+            {#snippet children()}
+              <Icon name="plus" size={16} />
+              New project
+            {/snippet}
+          </Button>
+        {/if}
       </div>
     {/if}
   </div>
 
+  <div class="toolbar archive-toolbar">
+    <div class="segmented" role="group" aria-label="Project visibility">
+      <button
+        type="button"
+        aria-pressed={!archivedView}
+        disabled={loading || changingProject !== null}
+        onclick={() => switchArchiveView(false)}>Active projects</button
+      >
+      <button
+        type="button"
+        aria-pressed={archivedView}
+        disabled={loading || changingProject !== null}
+        onclick={() => switchArchiveView(true)}>Archived projects</button
+      >
+    </div>
+  </div>
   <div class="stack messages">
     {#if errorMessage}
       <Feedback tone="danger">{errorMessage}</Feedback>
@@ -427,6 +499,7 @@
                   type="file"
                   accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
                   onchange={handleImageFile}
+                  disabled={creating}
                   class="visually-hidden"
                 />
               </label>
@@ -435,6 +508,7 @@
                   type="button"
                   class="btn-quiet btn-icon"
                   onclick={clearCreateImage}
+                  disabled={creating}
                   aria-label="Remove image"
                   title="Remove image"
                 >
@@ -444,6 +518,9 @@
             </div>
           </div>
           <p class="note">PNG, JPEG, WebP, GIF or SVG up to 5 MB.</p>
+          {#if readingImage}<Feedback announcement="status"
+              >Preparing image…</Feedback
+            >{/if}
         </div>
 
         <div class="field">
@@ -464,7 +541,11 @@
           >
             {#snippet children()}Cancel{/snippet}
           </Button>
-          <Button type="submit" variant="primary" disabled={creating}>
+          <Button
+            type="submit"
+            variant="primary"
+            disabled={creating || readingImage}
+          >
             {#snippet children()}{creating
                 ? "Creating…"
                 : "Create project"}{/snippet}
@@ -481,6 +562,20 @@
       {/each}
     </div>
     <Feedback tone="neutral" announcement="status">Loading projects…</Feedback>
+  {:else if listFailed}
+    <!-- The retry above describes the failure; do not present it as empty data. -->
+  {:else if projects.length === 0 && archivedView}
+    <div class="empty">
+      <span class="empty-mark"><Icon name="archive" size={22} /></span>
+      <h3>No archived projects</h3>
+      <p>
+        Archived projects will appear here and can be restored by workspace
+        owners or admins.
+      </p>
+      <Button onclick={() => switchArchiveView(false)}
+        >{#snippet children()}View active projects{/snippet}</Button
+      >
+    </div>
   {:else if projects.length === 0}
     <div class="empty">
       <span class="empty-mark"><Icon name="folder" size={22} /></span>
@@ -498,7 +593,7 @@
       {/if}
     </div>
   {:else}
-    {#if projects.length > 3}
+    {#if projects.length > 3 || query}
       <div class="toolbar">
         <label class="search-field">
           <Icon name="search" size={16} />
@@ -543,22 +638,25 @@
                     >{proj.key}</span
                   >
                 {/if}
-                {#if !stats[proj.id]}
+                {#if archivedView}
+                  <span class="pill">Archived</span>
+                {:else if !stats[proj.id]}
                   <span class="project-counter num"
                     >{proj.task_counter}
                     {proj.task_counter === 1 ? "task" : "tasks"} created</span
                   >
                 {/if}
               </div>
-              {#if canManageProjects}
+              {#if canManageProjects && !archivedView}
                 <button
                   type="button"
                   class="btn-quiet btn-icon delete-card-btn"
-                  onclick={() => handleArchiveProject(proj)}
-                  aria-label="Delete project {proj.name}"
-                  title="Delete project"
+                  onclick={() => changeArchiveState(proj, true)}
+                  disabled={changingProject !== null}
+                  aria-label="Archive project {proj.name}"
+                  title="Archive project"
                 >
-                  <Icon name="trash" size={17} />
+                  <Icon name="archive" size={17} />
                 </button>
               {/if}
             </div>
@@ -569,9 +667,9 @@
             {:else}
               <p class="project-desc empty-desc">No description yet.</p>
             {/if}
-            {#if stats[proj.id]?.total === 0}
+            {#if !archivedView && stats[proj.id]?.total === 0}
               <p class="progress-empty">No tasks yet.</p>
-            {:else if stats[proj.id]}
+            {:else if !archivedView && stats[proj.id]}
               {@const st = stats[proj.id]}
               {@const counted = st.total - st.cancelled}
               {@const pct =
@@ -601,24 +699,40 @@
                 Updated {relativeTime(proj.updated_at)}
               </span>
               <div class="card-actions">
-                {#if canManageProjects}
-                  <Button
-                    variant="quiet"
-                    label="Edit project {proj.name}"
-                    onclick={() => (editingProject = proj)}
-                  >
-                    {#snippet children()}<Icon
-                        name="pencil"
-                        size={17}
-                      />Edit{/snippet}
+                {#if archivedView}
+                  {#if canManageProjects}
+                    <Button
+                      disabled={changingProject !== null}
+                      onclick={() => changeArchiveState(proj, false)}
+                    >
+                      {#snippet children()}<Icon
+                          name="undo"
+                          size={16}
+                        />{changingProject === proj.id
+                          ? "Restoring…"
+                          : "Restore project"}{/snippet}
+                    </Button>
+                  {/if}
+                {:else}
+                  {#if canManageProjects}
+                    <Button
+                      variant="quiet"
+                      label="Edit project {proj.name}"
+                      onclick={() => (editingProject = proj)}
+                    >
+                      {#snippet children()}<Icon
+                          name="pencil"
+                          size={17}
+                        />Edit{/snippet}
+                    </Button>
+                  {/if}
+                  <Button onclick={() => onselectproject?.(proj)}>
+                    {#snippet children()}
+                      Open tasks
+                      <Icon name="arrow-right" size={15} />
+                    {/snippet}
                   </Button>
                 {/if}
-                <Button onclick={() => onselectproject?.(proj)}>
-                  {#snippet children()}
-                    Open tasks
-                    <Icon name="arrow-right" size={15} />
-                  {/snippet}
-                </Button>
               </div>
             </div>
           </article>
@@ -646,6 +760,10 @@
 {/if}
 
 <style>
+  .archive-toolbar {
+    margin-bottom: var(--space-3);
+  }
+
   .messages:empty {
     display: none;
   }

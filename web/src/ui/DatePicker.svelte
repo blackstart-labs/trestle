@@ -1,5 +1,7 @@
 <script lang="ts">
   import { tick } from "svelte";
+  import { parseCalendarDate, shiftCalendarMonth } from "../lib/calendar";
+  import { resumeTab, tabbableElements } from "../lib/focus";
   import Icon from "./Icon.svelte";
   import { floating, uid } from "../lib/floating";
   import { pop, shrink } from "../lib/motion";
@@ -27,24 +29,21 @@
   let open = $state(false);
   let trigger = $state<HTMLButtonElement | null>(null);
   let grid = $state<HTMLElement | null>(null);
+  let panel = $state<HTMLElement | null>(null);
   let focusDate = $state(new Date());
   let viewYear = $state(new Date().getFullYear());
   let viewMonth = $state(new Date().getMonth());
 
   const pad = (n: number) => String(n).padStart(2, "0");
   const toIso = (d: Date) =>
-    `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-  function parse(v: string): Date | null {
-    const [y, m, d] = v.split("-").map(Number);
-    return y && m && d ? new Date(y, m - 1, d) : null;
-  }
+    `${String(d.getFullYear()).padStart(4, "0")}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   const sameDay = (a: Date, b: Date) =>
     a.getFullYear() === b.getFullYear() &&
     a.getMonth() === b.getMonth() &&
     a.getDate() === b.getDate();
 
-  const today = new Date();
-  const selected = $derived(parse(value));
+  let today = $state(new Date());
+  const selected = $derived(parseCalendarDate(value));
   const overdue = $derived(
     selected !== null &&
       selected <
@@ -88,6 +87,7 @@
 
   async function openPicker() {
     if (disabled) return;
+    today = new Date();
     const start = selected ?? today;
     focusDate = new Date(start);
     viewYear = start.getFullYear();
@@ -115,7 +115,16 @@
   }
 
   function shiftMonth(delta: number) {
-    const d = new Date(viewYear, viewMonth + delta, 1);
+    // Keep one day keyboard-focusable after navigating with the month arrows.
+    const base = new Date(viewYear, viewMonth, 1);
+    base.setDate(
+      Math.min(
+        focusDate.getDate(),
+        new Date(viewYear, viewMonth + 1, 0).getDate(),
+      ),
+    );
+    const d = shiftCalendarMonth(base, delta);
+    focusDate = d;
     viewYear = d.getFullYear();
     viewMonth = d.getMonth();
   }
@@ -135,6 +144,13 @@
   }
 
   function onGridKey(e: KeyboardEvent) {
+    if (e.key === "PageUp" || e.key === "PageDown") {
+      e.preventDefault();
+      void moveFocus(
+        shiftCalendarMonth(focusDate, e.key === "PageUp" ? -1 : 1),
+      );
+      return;
+    }
     const d = new Date(focusDate);
     const moves: Record<string, () => void> = {
       ArrowLeft: () => d.setDate(d.getDate() - 1),
@@ -143,8 +159,6 @@
       ArrowDown: () => d.setDate(d.getDate() + 7),
       Home: () => d.setDate(d.getDate() - ((d.getDay() + 6) % 7)),
       End: () => d.setDate(d.getDate() + (6 - ((d.getDay() + 6) % 7))),
-      PageUp: () => d.setMonth(d.getMonth() - 1),
-      PageDown: () => d.setMonth(d.getMonth() + 1),
     };
     if (moves[e.key]) {
       e.preventDefault();
@@ -158,6 +172,13 @@
       e.preventDefault();
       e.stopPropagation();
       close();
+    } else if (e.key === "Tab" && panel) {
+      const items = tabbableElements(panel);
+      const index = items.indexOf(document.activeElement as HTMLElement);
+      if (e.shiftKey ? index === 0 : index === items.length - 1) {
+        close(false);
+        resumeTab(e, trigger);
+      }
     }
   }
 </script>
@@ -189,6 +210,7 @@
 {#if open}
   <div
     id={dialogId}
+    bind:this={panel}
     class="picker"
     role="dialog"
     aria-label={label ?? "Choose a date"}
@@ -437,7 +459,6 @@
 
   .day.outside {
     color: var(--text-muted);
-    opacity: 0.55;
   }
 
   .day.today {
@@ -465,6 +486,35 @@
     background: transparent;
     border-color: transparent;
     box-shadow: none;
+  }
+
+  @media (pointer: coarse) {
+    .picker {
+      width: 22rem;
+      padding: var(--space-2);
+    }
+
+    .date-chip,
+    .quick button,
+    .nav-btn,
+    .day,
+    .clear {
+      min-height: var(--control-height);
+    }
+
+    .nav-btn {
+      width: var(--control-height);
+      flex-shrink: 0;
+    }
+
+    .quick {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .quick button {
+      padding: 0 var(--space-1);
+      white-space: normal;
+    }
   }
 
   .clear:hover:not(:disabled) {

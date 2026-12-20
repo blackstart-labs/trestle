@@ -16,7 +16,8 @@
 </script>
 
 <script lang="ts">
-  import { tick } from "svelte";
+  import { onDestroy, tick } from "svelte";
+  import { resumeTab } from "../lib/focus";
   import Icon from "./Icon.svelte";
   import { floating, uid } from "../lib/floating";
   import { pop, shrink } from "../lib/motion";
@@ -52,7 +53,7 @@
 
   const listId = uid("listbox");
   let open = $state(false);
-  let active = $state(0);
+  let active = $state(-1);
   let trigger = $state<HTMLButtonElement | null>(null);
   let list = $state<HTMLElement | null>(null);
   let typed = "";
@@ -62,7 +63,7 @@
 
   async function openMenu() {
     if (disabled || open) return;
-    const index = options.findIndex((o) => o.value === value);
+    const index = options.findIndex((o) => o.value === value && !o.disabled);
     active = index >= 0 ? index : firstEnabled(0, 1);
     open = true;
     await tick();
@@ -70,9 +71,22 @@
     scrollActive();
   }
 
+  $effect(() => {
+    if (open && (active < 0 || !options[active] || options[active].disabled)) {
+      active = firstEnabled(0, 1);
+    }
+  });
+
+  function resetTypeahead() {
+    clearTimeout(typedTimer);
+    typed = "";
+  }
+  onDestroy(resetTypeahead);
+
   function close(restore = true) {
     if (!open) return;
     open = false;
+    resetTypeahead();
     if (restore) trigger?.focus();
   }
 
@@ -88,7 +102,7 @@
       const idx = (from + i * step + n * 2) % n;
       if (!options[idx]?.disabled) return idx;
     }
-    return 0;
+    return -1;
   }
 
   async function scrollActive() {
@@ -109,10 +123,10 @@
     const n = options.length;
     if (e.key === "ArrowDown") {
       e.preventDefault();
-      active = firstEnabled((active + 1) % n, 1);
+      active = firstEnabled(active + 1, 1);
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
-      active = firstEnabled((active - 1 + n) % n, -1);
+      active = firstEnabled(active < 0 ? n - 1 : active - 1, -1);
     } else if (e.key === "Home") {
       e.preventDefault();
       active = firstEnabled(0, 1);
@@ -131,6 +145,7 @@
       return;
     } else if (e.key === "Tab") {
       close(false);
+      resumeTab(e, trigger);
       return;
     } else if (e.key.length === 1 && !e.metaKey && !e.ctrlKey) {
       // Typeahead: jump to the first option starting with what was typed.
@@ -194,9 +209,12 @@
       tabindex="-1"
       aria-label={label}
       aria-labelledby={label ? undefined : id}
-      aria-activedescendant="{listId}-{active}"
+      aria-activedescendant={active >= 0 ? `${listId}-${active}` : undefined}
       onkeydown={onListKey}
     >
+      {#if options.length === 0}
+        <li role="presentation" class="empty-row">No options available</li>
+      {/if}
       {#each options as opt, i (opt.value)}
         <li
           id="{listId}-{i}"
@@ -352,6 +370,13 @@
     outline: none;
   }
 
+  .empty-row {
+    padding: var(--space-3);
+    font-size: var(--text-small);
+    color: var(--text-muted);
+    text-align: center;
+  }
+
   .menu-option {
     display: flex;
     align-items: center;
@@ -417,7 +442,8 @@
   }
 
   @media (pointer: coarse) {
-    .menu-option {
+    .menu-option,
+    .select-chip {
       min-height: var(--control-height);
     }
   }

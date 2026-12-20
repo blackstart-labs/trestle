@@ -15,6 +15,7 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
   import Icon from "./Icon.svelte";
+  import { trapTab } from "../lib/focus";
   import { dialogIn, dialogOut, fadeIn } from "../lib/motion";
 
   let {
@@ -31,6 +32,7 @@
   let active = $state(0);
   let input = $state<HTMLInputElement | null>(null);
   let list = $state<HTMLElement | null>(null);
+  let dialog = $state<HTMLElement | null>(null);
 
   const results = $derived.by(() => {
     const q = query.trim().toLowerCase();
@@ -86,23 +88,28 @@
         active = (active - 1 + results.length) % results.length;
       void scrollActiveIntoView();
     } else if (e.key === "Home") {
+      e.preventDefault();
       active = 0;
       void scrollActiveIntoView();
     } else if (e.key === "End") {
+      e.preventDefault();
       active = Math.max(0, results.length - 1);
       void scrollActiveIntoView();
     } else if (e.key === "Enter") {
       e.preventDefault();
       const cmd = results[active];
       if (cmd) run(cmd);
-    } else if (e.key === "Escape") {
-      e.preventDefault();
-      onclose();
-    } else if (e.key === "Tab") {
-      // The palette is a single control; Tab closes it rather than escaping
-      // focus into the page behind the scrim.
-      e.preventDefault();
     }
+  }
+
+  function handleDialogKey(e: KeyboardEvent) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      onclose();
+      return;
+    }
+    if (dialog) trapTab(e, dialog);
   }
 
   onMount(() => {
@@ -121,6 +128,9 @@
 >
   <div
     class="palette"
+    bind:this={dialog}
+    onkeydown={handleDialogKey}
+    tabindex="-1"
     role="dialog"
     aria-modal="true"
     aria-label="Search and commands"
@@ -147,7 +157,14 @@
         autocomplete="off"
         spellcheck="false"
       />
-      <kbd>Esc</kbd>
+      <button
+        type="button"
+        class="btn-quiet btn-icon"
+        aria-label="Close search"
+        onclick={onclose}
+      >
+        <Icon name="close" size={18} />
+      </button>
     </div>
 
     <div
@@ -245,6 +262,7 @@
 
   .palette-input input {
     flex: 1;
+    min-width: 0;
     min-height: 3.5rem;
     padding: 0;
     border: 0;
@@ -338,6 +356,12 @@
     display: inline-flex;
     align-items: center;
     gap: 0.25rem;
+  }
+
+  @media (pointer: coarse) {
+    .palette-foot {
+      display: none;
+    }
   }
 
   @media (max-width: 40rem) {

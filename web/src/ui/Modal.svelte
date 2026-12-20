@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, type Snippet } from "svelte";
   import Icon from "./Icon.svelte";
+  import { tabbableElements, trapTab } from "../lib/focus";
   import { dialogIn, dialogOut, fadeIn } from "../lib/motion";
 
   let {
@@ -24,36 +25,23 @@
   const id = `dialog-${Math.random().toString(36).slice(2, 9)}`;
   let dialog = $state<HTMLElement | null>(null);
 
-  const focusable =
-    'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
   function handleKeydown(e: KeyboardEvent) {
     if (e.key === "Escape") {
       e.stopPropagation();
       onclose();
       return;
     }
-    if (e.key !== "Tab" || !dialog) return;
-    // Keep keyboard focus inside the dialog while it is open.
-    const items = [...dialog.querySelectorAll<HTMLElement>(focusable)];
-    if (items.length === 0) return;
-    const first = items[0];
-    const last = items[items.length - 1];
-    if (e.shiftKey && document.activeElement === first) {
-      e.preventDefault();
-      last.focus();
-    } else if (!e.shiftKey && document.activeElement === last) {
-      e.preventDefault();
-      first.focus();
-    }
+    if (dialog) trapTab(e, dialog);
   }
 
   onMount(() => {
     const previous = document.activeElement as HTMLElement | null;
     // Start on the first field when there is one, otherwise the dialog.
-    const field = dialog?.querySelector<HTMLElement>(
-      "input:not([disabled]), select:not([disabled]), textarea:not([disabled])",
-    );
+    const field =
+      dialog &&
+      tabbableElements(dialog).find((el) =>
+        el.matches("input, select, textarea"),
+      );
     (field ?? dialog)?.focus();
     return () => {
       if (previous && document.contains(previous)) previous.focus();

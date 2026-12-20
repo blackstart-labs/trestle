@@ -29,7 +29,7 @@ test("real documents: hierarchy, backlinks, conflicts, revisions, archive and ex
     0,
   );
   await page
-    .getByRole("button", { name: "New child page", exact: true })
+    .getByRole("button", { name: `Add sub-note under ${title}`, exact: true })
     .click();
   await page.getByLabel("Title", { exact: true }).fill("Implementation notes");
   await page
@@ -42,11 +42,14 @@ test("real documents: hierarchy, backlinks, conflicts, revisions, archive and ex
     0,
   );
   await page
-    .getByRole("button", { name: "Open parent page", exact: true })
+    .getByRole("navigation", { name: "Breadcrumb" })
+    .getByRole("button", { name: title, exact: true })
     .click();
   await expect(page.getByLabel("Title", { exact: true })).toHaveValue(title);
   await expect(
-    page.getByRole("button", { name: "Implementation notes", exact: true }),
+    page
+      .getByRole("button", { name: "Implementation notes", exact: true })
+      .first(),
   ).toBeVisible();
   const cookies = await context.cookies();
   const csrf = cookies.find((c) => c.name === "trestle-csrf")!.value;
@@ -87,7 +90,7 @@ test("real documents: hierarchy, backlinks, conflicts, revisions, archive and ex
   await page
     .getByRole("button", { name: "Save document", exact: true })
     .click();
-  await expect(page.getByText("Revision 3", { exact: true })).toBeVisible();
+  await expect(page.getByText("v3", { exact: true })).toBeVisible();
   const download = page.waitForEvent("download");
   await page
     .getByRole("button", { name: "Export Markdown", exact: true })
@@ -125,24 +128,32 @@ test("real documents: hierarchy, backlinks, conflicts, revisions, archive and ex
     ),
   ).toBe(true);
   await page.evaluate(() => (document.documentElement.style.fontSize = ""));
-  page.once("dialog", (d) => d.accept());
   await page
     .getByRole("button", { name: "Archive document", exact: true })
     .click();
   await expect(page.getByLabel("Title", { exact: true })).toBeDisabled();
-  page.once("dialog", (d) => d.accept());
+  await page.reload();
+  await page.getByRole("link", { name: "Documents", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Document state", exact: true })
+    .click();
+  await page
+    .getByRole("option", { name: "Archived documents", exact: true })
+    .click();
+  await page
+    .getByRole("navigation", { name: "Note tree" })
+    .getByRole("button", { name: new RegExp(`^${title}(?: \\d+)?$`) })
+    .click();
   await page
     .getByRole("button", { name: "Restore document", exact: true })
     .click();
   await expect(page.getByLabel("Title", { exact: true })).toBeEnabled();
   await page.reload();
   await page.getByRole("link", { name: "Documents", exact: true }).click();
-  await page.getByLabel("Search titles and content").fill(title);
+  await page.getByLabel("Filter documents by title or tag").fill(title);
   await page
-    .getByRole("button", { name: "Search documents", exact: true })
-    .click();
-  await page
-    .getByRole("button", { name: `Open ${title}`, exact: true })
+    .getByRole("navigation", { name: "Note tree" })
+    .getByRole("button", { name: new RegExp(`^${title}(?: \\d+)?$`) })
     .click();
   await expect(
     page.getByLabel("Document content", { exact: true }),
