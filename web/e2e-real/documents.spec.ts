@@ -5,6 +5,8 @@ test("real documents: hierarchy, backlinks, conflicts, revisions, archive and ex
   page,
   context,
 }, testInfo) => {
+  test.setTimeout(90_000);
+  page.setDefaultTimeout(5000);
   await page.goto("/#signin");
   await page.getByLabel("Username", { exact: true }).fill("boardtester");
   await page

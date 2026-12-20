@@ -500,7 +500,7 @@
 
 <div class="page-head">
   <div>
-    <h2>Documents</h2>
+    <h1>Documents</h1>
     <p>
       Connected knowledge tree and notes in {workspace.name}. Portable Markdown
       with bi-directional links.
@@ -564,7 +564,14 @@
   </div>
 </div>
 
-{#if error}<Feedback tone="danger" announcement="alert">{error}</Feedback>{/if}
+{#if error}
+  <Feedback tone="danger" announcement="alert">{error}</Feedback>
+  {#if current?.id}
+    <Button disabled={busy} onclick={() => current?.id && open(current.id)}
+      >Reload saved page</Button
+    >
+  {/if}
+{/if}
 {#if !canEdit}
   <Feedback>
     Guests can read and export documents. Ask a Workspace owner for editing
@@ -631,9 +638,9 @@
         {:else if !pages.length}
           <div class="empty tree-empty">
             <span class="tile empty-mark"><Icon name="layers" /></span>
-            <h3>
+            <h2>
               {archived ? "No archived documents" : "Build your knowledge base"}
-            </h3>
+            </h2>
             <p>
               {archived
                 ? "Archived documents appear here and can be restored by managers."
@@ -832,7 +839,7 @@
           <section aria-label="Linked documents" class="linked-section">
             <div class="linked-head">
               <Icon name="workflow" size={14} />
-              <h4>Linked documents ({links.length})</h4>
+              <h2>Linked documents ({links.length})</h2>
             </div>
             <div class="linked-grid">
               {#each links as link}
@@ -853,7 +860,7 @@
         <div class="editor-empty">
           <span class="tile empty-mark"><Icon name="document" size={28} /></span
           >
-          <h3>Select a note to read or edit</h3>
+          <h2>Select a note to read or edit</h2>
           <p>
             Choose a document from the tree on the left, or create a new one to
             begin writing.
@@ -869,7 +876,7 @@
         aria-label="Document attributes and context"
       >
         <div class="inspector-section">
-          <h3 class="inspector-heading">Attributes</h3>
+          <h2 class="inspector-heading">Attributes</h2>
           <div class="field">
             <label for="document-tags">Tags (comma separated)</label>
             <input
@@ -903,7 +910,7 @@
 
         <!-- Hierarchy & Relations Section -->
         <div class="inspector-section">
-          <h3 class="inspector-heading">Hierarchy</h3>
+          <h2 class="inspector-heading">Hierarchy</h2>
           {#if parent}
             <Button
               variant="secondary"
@@ -985,7 +992,7 @@
 
         <!-- Backlinks / Incoming References -->
         <div class="inspector-section">
-          <h3 class="inspector-heading">Backlinks ({backlinks.length})</h3>
+          <h2 class="inspector-heading">Backlinks ({backlinks.length})</h2>
           {#if backlinks.length > 0}
             <div class="backlinks-list">
               {#each backlinks as bl}
@@ -1007,7 +1014,7 @@
 
         <!-- Document Actions -->
         <div class="inspector-section actions-section">
-          <h3 class="inspector-heading">Actions</h3>
+          <h2 class="inspector-heading">Actions</h2>
           {#if current.id}
             <Button disabled={busy} onclick={copyLink}>
               <Icon name="copy" size={14} />
@@ -1141,6 +1148,13 @@
     max-height: calc(100vh - 180px);
     overflow: hidden;
     box-shadow: var(--shadow-sm);
+  }
+
+  @media (max-width: 48rem) {
+    .trilium-tree {
+      min-height: 0;
+      max-height: 42dvh;
+    }
   }
 
   .tree-header {
@@ -1480,7 +1494,7 @@
     color: var(--text-secondary);
   }
 
-  .editor-empty h3 {
+  .editor-empty h2 {
     margin-top: var(--space-3);
     color: var(--text);
   }
@@ -1506,7 +1520,7 @@
     color: var(--text-muted);
   }
 
-  .linked-head h4 {
+  .linked-head h2 {
     font-size: var(--text-xs);
     font-weight: 600;
     text-transform: uppercase;
@@ -1602,6 +1616,15 @@
   .search-input-group {
     display: flex;
     gap: 4px;
+  }
+
+  .search-input-group input {
+    min-width: 0;
+    flex: 1;
+  }
+  .search-input-group :global(button) {
+    flex: none;
+    white-space: nowrap;
   }
 
   .subnotes-box {
