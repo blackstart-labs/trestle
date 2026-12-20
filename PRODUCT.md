@@ -30,7 +30,7 @@ service required for core work.
 ## Operating Context
 
 Implemented workflows: local sign-in, Workspace creation/settings/membership and roles,
-ownership transfer, Projects with keys and image uploads, Tasks with labels,
+ownership transfer, Projects with keys, image uploads and reversible archive, Tasks with labels,
 assignees, subtasks, flat comments and activity, custom Statuses mapped to five
 canonical categories, milestones with rollups/timeline, List and Board views,
 JSON exports, and Project notifications to Telegram, Slack and Discord.

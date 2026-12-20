@@ -4,6 +4,7 @@
   import InputField from "../ui/InputField.svelte";
   import MarkdownEditor from "../ui/MarkdownEditor.svelte";
   import Feedback from "../ui/Feedback.svelte";
+  import { trapTab } from "../lib/focus";
   import Icon from "../ui/Icon.svelte";
   import type { Task } from "./TasksView.svelte";
   import type { Project } from "./ProjectsView.svelte";
@@ -1145,22 +1146,7 @@
 
   // Keep Tab inside the drawer while it is open.
   function trapFocus(e: KeyboardEvent) {
-    if (e.key !== "Tab" || !drawerElement) return;
-    const items = [
-      ...drawerElement.querySelectorAll<HTMLElement>(
-        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-      ),
-    ];
-    if (items.length === 0) return;
-    const first = items[0];
-    const last = items[items.length - 1];
-    if (e.shiftKey && document.activeElement === first) {
-      e.preventDefault();
-      last.focus();
-    } else if (!e.shiftKey && document.activeElement === last) {
-      e.preventDefault();
-      first.focus();
-    }
+    if (drawerElement) trapTab(e, drawerElement);
   }
 
   // Available labels not yet attached

@@ -159,8 +159,11 @@
     }
   }
 
+  let signingOut = $state(false);
+  let signOutError = $state("");
+
   async function signOut() {
-    if (!canLeaveDomains()) return;
+    if (signingOut || !canLeaveDomains()) return;
     if (
       !window.dispatchEvent(
         new Event("trestle:before-navigate", { cancelable: true }),
@@ -168,18 +171,26 @@
     )
       return;
     const csrfToken = getCookie("trestle-csrf");
+    signingOut = true;
+    signOutError = "";
     try {
-      await fetch("/api/v1/session", {
+      const response = await fetch("/api/v1/session", {
         method: "DELETE",
         headers: csrfToken ? { "X-CSRF-Token": csrfToken } : {},
       });
+      if (!response.ok && response.status !== 401) {
+        throw new Error("Sign-out failed");
+      }
     } catch {
-      // Ignore network errors on logout
+      signOutError = "Could not sign out. Check your connection and try again.";
+      return;
+    } finally {
+      signingOut = false;
     }
-    user = null;
-    selectedWorkspace = null;
-    selectedProject = null;
-    activeTab = "signin";
+    // Reload after confirmed sign-out so all workspace data, running timer
+    // state, and any in-flight reads are discarded before another user signs in.
+    history.replaceState(null, "", "#signin");
+    window.location.reload();
   }
 
   // Every change of view runs through one place, so the old page can
@@ -213,6 +224,7 @@
   function handleLoginSuccess(authenticatedUser: User) {
     go(() => {
       user = authenticatedUser;
+      void liveTimer.load();
       autoOpenWorkspace = true;
       activeTab = "workspaces";
       const currentHash = window.location.hash.replace(/^#/, "");
@@ -995,7 +1007,7 @@
       {/if}
 
       <div class="topbar-actions">
-        {#if liveTimer.active}
+        {#if user && liveTimer.active}
           <div class="live-timer-banner" aria-label="Active live timer">
             <button
               type="button"
@@ -1104,11 +1116,14 @@
             type="button"
             class="btn-quiet signout-button"
             onclick={signOut}
-            aria-label="Sign out"
+            disabled={signingOut}
+            aria-label={signingOut ? "Signing out" : "Sign out"}
             title="Sign out"
           >
             <Icon name="log-out" size={17} />
-            <span class="signout-text">Sign out</span>
+            <span class="signout-text"
+              >{signingOut ? "Signing out…" : "Sign out"}</span
+            >
           </button>
         {:else if !checkingAuth && activeTab !== "signin"}
           <a
@@ -1123,6 +1138,9 @@
     </header>
 
     <main id="main" tabindex="-1" class:dense={activeTab === "workspaces"}>
+      {#if signOutError}<Feedback tone="danger" announcement="alert"
+          >{signOutError}</Feedback
+        >{/if}
       {#if timerError}<Feedback tone="danger">{timerError}</Feedback>{/if}
       {#if routeError}
         <Feedback tone="danger">{routeError}</Feedback>

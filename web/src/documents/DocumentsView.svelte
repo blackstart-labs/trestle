@@ -32,7 +32,6 @@
   let treeQuery = $state("");
   let tagQuery = $state("");
   let archived = $state(false);
-  let offset = $state(0);
   let more = $state(false);
 
   let loading = $state(false);
@@ -178,7 +177,7 @@
     error = e instanceof Error ? e.message : "The request failed. Try again.";
   }
 
-  async function load() {
+  async function load(append = false) {
     loading = true;
     error = "";
     try {
@@ -187,10 +186,10 @@
           q: "",
           tag: tagQuery,
           archived: String(archived),
-          offset: String(offset),
+          offset: String(append ? pages.length : 0),
         })}`,
       );
-      pages = data.documents;
+      pages = append ? [...pages, ...data.documents] : data.documents;
       more = data.has_more;
     } catch (e) {
       failure(e);
@@ -237,6 +236,15 @@
           "Discard unsaved document changes? Export Markdown first if you want to keep your draft.",
         ))
     );
+  }
+
+  async function showArchived(value: boolean) {
+    if (!canLeave() || value === archived) return;
+    archived = value;
+    current = null;
+    treeQuery = "";
+    pages = [];
+    await load();
   }
 
   async function loadBacklinks() {
@@ -308,10 +316,14 @@
           creation_key: key,
         },
       );
+      const restored = current.archived && !archive;
       setPage(saved);
+      archived = saved.archived;
       success = archive
         ? "Document archived. Child pages remain available."
-        : "Document saved.";
+        : restored
+          ? "Document restored."
+          : "Document saved.";
       await load();
       await loadBacklinks();
     } catch (e) {
@@ -488,7 +500,7 @@
 
 <div class="page-head">
   <div>
-    <h2>Documents</h2>
+    <h1>Documents</h1>
     <p>
       Connected knowledge tree and notes in {workspace.name}. Portable Markdown
       with bi-directional links.
@@ -522,7 +534,7 @@
           {busy ? "Saving…" : "Save document"}
         </Button>
       {/if}
-    {:else if canEdit}
+    {:else if canEdit && !archived}
       <Select
         label="Document template"
         value={template}
@@ -552,7 +564,14 @@
   </div>
 </div>
 
-{#if error}<Feedback tone="danger" announcement="alert">{error}</Feedback>{/if}
+{#if error}
+  <Feedback tone="danger" announcement="alert">{error}</Feedback>
+  {#if current?.id}
+    <Button disabled={busy} onclick={() => current?.id && open(current.id)}
+      >Reload saved page</Button
+    >
+  {/if}
+{/if}
 {#if !canEdit}
   <Feedback>
     Guests can read and export documents. Ask a Workspace owner for editing
@@ -584,7 +603,7 @@
             aria-label="Filter documents by title or tag"
           />
         </div>
-        {#if canEdit}
+        {#if canEdit && !archived}
           <button
             type="button"
             class="btn-quiet tree-btn-icon"
@@ -597,6 +616,18 @@
         {/if}
       </div>
 
+      <div class="tree-archive-filter">
+        <Select
+          label="Document state"
+          value={archived ? "archived" : "active"}
+          disabled={busy || loading}
+          options={[
+            { value: "active", label: "Active documents" },
+            { value: "archived", label: "Archived documents" },
+          ]}
+          onchange={(value) => void showArchived(value === "archived")}
+        />
+      </div>
       <div class="tree-body">
         {#if loading && !pages.length}
           <div class="tree-loading" aria-hidden="true">
@@ -607,16 +638,27 @@
         {:else if !pages.length}
           <div class="empty tree-empty">
             <span class="tile empty-mark"><Icon name="layers" /></span>
-            <h3>Build your knowledge base</h3>
-            <p>Create connected documents in portable Markdown.</p>
+            <h2>
+              {archived ? "No archived documents" : "Build your knowledge base"}
+            </h2>
+            <p>
+              {archived
+                ? "Archived documents appear here and can be restored by managers."
+                : "Create connected documents in portable Markdown."}
+            </p>
           </div>
         {:else}
           <nav class="tree-nav" aria-label="Note tree">
             {#snippet renderTreeNodes(nodes: DocNode[], depth: number)}
-              <ul class="tree-list" role="tree">
+              <ul
+                class="tree-list"
+                role={depth === 0 ? "tree" : "group"}
+                aria-label={depth === 0 ? "Documents" : undefined}
+              >
                 {#each nodes as node (node.doc.id)}
                   {@const hasChildren = node.children.length > 0}
-                  {@const isExpanded = expandedIds.has(node.doc.id)}
+                  {@const isExpanded =
+                    expandedIds.has(node.doc.id) || !!treeQuery.trim()}
                   {@const isSelected = current?.id === node.doc.id}
                   <li
                     role="treeitem"
@@ -671,7 +713,7 @@
                         {/if}
                       </button>
 
-                      {#if canEdit}
+                      {#if canEdit && !archived}
                         <button
                           type="button"
                           class="tree-row-action"
@@ -697,12 +739,22 @@
 
             {@render renderTreeNodes(docTree, 0)}
           </nav>
+          {#if !docTree.length}
+            <p class="empty-note">No matching documents on this page.</p>
+          {/if}
+          {#if more}
+            <div class="tree-archive-filter">
+              <Button disabled={loading} onclick={() => load(true)}
+                >Load more documents</Button
+              >
+            </div>
+          {/if}
         {/if}
       </div>
     </aside>
 
     <!-- Center Pane: Document Reader & Editor -->
-    <main class="trilium-editor card" aria-label="Document editor">
+    <section class="trilium-editor card" aria-label="Document editor">
       {#if current}
         <header class="editor-header">
           <!-- Trilium Breadcrumb Ancestry Trail -->
@@ -787,7 +839,7 @@
           <section aria-label="Linked documents" class="linked-section">
             <div class="linked-head">
               <Icon name="workflow" size={14} />
-              <h4>Linked documents ({links.length})</h4>
+              <h2>Linked documents ({links.length})</h2>
             </div>
             <div class="linked-grid">
               {#each links as link}
@@ -808,14 +860,14 @@
         <div class="editor-empty">
           <span class="tile empty-mark"><Icon name="document" size={28} /></span
           >
-          <h3>Select a note to read or edit</h3>
+          <h2>Select a note to read or edit</h2>
           <p>
             Choose a document from the tree on the left, or create a new one to
             begin writing.
           </p>
         </div>
       {/if}
-    </main>
+    </section>
 
     <!-- Right Pane: Attributes & Relations Inspector -->
     {#if current}
@@ -824,7 +876,7 @@
         aria-label="Document attributes and context"
       >
         <div class="inspector-section">
-          <h3 class="inspector-heading">Attributes</h3>
+          <h2 class="inspector-heading">Attributes</h2>
           <div class="field">
             <label for="document-tags">Tags (comma separated)</label>
             <input
@@ -858,7 +910,7 @@
 
         <!-- Hierarchy & Relations Section -->
         <div class="inspector-section">
-          <h3 class="inspector-heading">Hierarchy</h3>
+          <h2 class="inspector-heading">Hierarchy</h2>
           {#if parent}
             <Button
               variant="secondary"
@@ -940,7 +992,7 @@
 
         <!-- Backlinks / Incoming References -->
         <div class="inspector-section">
-          <h3 class="inspector-heading">Backlinks ({backlinks.length})</h3>
+          <h2 class="inspector-heading">Backlinks ({backlinks.length})</h2>
           {#if backlinks.length > 0}
             <div class="backlinks-list">
               {#each backlinks as bl}
@@ -962,7 +1014,7 @@
 
         <!-- Document Actions -->
         <div class="inspector-section actions-section">
-          <h3 class="inspector-heading">Actions</h3>
+          <h2 class="inspector-heading">Actions</h2>
           {#if current.id}
             <Button disabled={busy} onclick={copyLink}>
               <Icon name="copy" size={14} />
@@ -1098,6 +1150,13 @@
     box-shadow: var(--shadow-sm);
   }
 
+  @media (max-width: 48rem) {
+    .trilium-tree {
+      min-height: 0;
+      max-height: 42dvh;
+    }
+  }
+
   .tree-header {
     display: flex;
     align-items: center;
@@ -1142,6 +1201,9 @@
     color: var(--text-secondary);
   }
 
+  .tree-archive-filter {
+    padding: var(--space-2) var(--space-3);
+  }
   .tree-body {
     flex: 1;
     overflow-y: auto;
@@ -1259,9 +1321,9 @@
   }
 
   .tree-row-action {
-    width: 22px;
-    height: 22px;
-    display: none;
+    width: var(--control-height);
+    height: var(--control-height);
+    display: flex;
     align-items: center;
     justify-content: center;
     border: none;
@@ -1271,10 +1333,6 @@
     cursor: pointer;
     margin-left: 2px;
     flex-shrink: 0;
-  }
-
-  .tree-row:hover .tree-row-action {
-    display: flex;
   }
 
   .tree-row-action:hover {
@@ -1436,7 +1494,7 @@
     color: var(--text-secondary);
   }
 
-  .editor-empty h3 {
+  .editor-empty h2 {
     margin-top: var(--space-3);
     color: var(--text);
   }
@@ -1462,7 +1520,7 @@
     color: var(--text-muted);
   }
 
-  .linked-head h4 {
+  .linked-head h2 {
     font-size: var(--text-xs);
     font-weight: 600;
     text-transform: uppercase;
@@ -1558,6 +1616,15 @@
   .search-input-group {
     display: flex;
     gap: 4px;
+  }
+
+  .search-input-group input {
+    min-width: 0;
+    flex: 1;
+  }
+  .search-input-group :global(button) {
+    flex: none;
+    white-space: nowrap;
   }
 
   .subnotes-box {

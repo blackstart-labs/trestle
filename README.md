@@ -20,9 +20,7 @@
 
 </div>
 
-> **Updated source package:** Start with [START_HERE.md](START_HERE.md) for this
-> version and [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) for its scope
-> and validation limits. Published upstream images do not include these changes.
+> For current feature scope and design constraints, see [Product](PRODUCT.md) and [Phase 0 gap analysis](docs/phase-0-gap-analysis.md).
 
 ## 📌 Overview
 
@@ -40,7 +38,7 @@ It couples a high-performance **Go (`net/http`) backend** with a reactive **Svel
 - **📐 Visual Diagrams & Whiteboards:** Full-featured diagramming and infinite whiteboard sketching tools with vector shapes, sticky notes, connectors, freehand drawing, full import/export (.diagram.xml, .whiteboard.json), always-accessible properties palette, and Grid/List workspace views with last modified recency.
 - **📚 Hierarchical Documents & Knowledge Base:** Trilium-inspired 3-pane note system featuring a nested document tree, parent-child inheritance, bi-directional backlinks (`[[id|title]]`), live markdown reader/editor, attributes inspector, revision history, and child-safe tree deletion.
 - **⏱️ Live Task Time Tracking & Pause:** Persistent live stopwatch that survives browser restarts, start/pause/resume states, timesheet reporting, and project workload aggregations.
-- **🗺️ Milestone Roadmaps & Planning:** Interactive Gantt timelines, milestone completion math, progress tracking rails, and dedicated project resource planning.
+- **🗺️ Milestone Roadmaps & Planning:** Milestones, completion rails, task dependencies, goals and project cycles. Full task calendar and Gantt scheduling are planned, not implemented.
 - **🤖 Chat & Webhook Alerts:** Real-time task notification cards sent to Telegram (with forum topic ID support), Discord, and Slack.
 - **📦 Data Portability & Safety:** JSON snapshots for workspaces and projects; PostgreSQL backups preserve complete database history. Permanent deletion with sub-tree safety and in-app modal confirmation.
 - **🎨 Themeable & Accessible:** Dark and light modes with 5 accent presets, custom avatars, spring motion, and shared accessibility-oriented controls. Final WCAG conformance is not verified.
@@ -61,7 +59,7 @@ git clone https://github.com/blackstart-labs/trestle.git && cd trestle && ./run.
 git clone https://github.com/blackstart-labs/trestle.git; cd trestle; .\run.ps1
 ```
 
-Access the app at **`http://127.0.0.1:3000`** with the local credentials printed by the runner.
+Access the app at **`http://127.0.0.1:3000`** with the credentials supplied during setup, or the random password printed on first successful bootstrap. Later launches do not print a password.
 
 To stop the background database:
 ```bash

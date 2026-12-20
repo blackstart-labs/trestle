@@ -103,8 +103,9 @@ detect_container_runtime() {
 # Write .env without dropping settings this script does not manage.
 # Managed keys are regenerated; every other existing line is preserved.
 write_env() {
-    local tmp=".env.tmp"
-    : > "$tmp"
+    local tmp
+    tmp=$(mktemp .env.XXXXXX)
+    chmod 600 "$tmp"
     if [ -f ".env" ]; then
         awk -F= '
             /^[[:space:]]*#/ || /^[[:space:]]*$/ { print; next }
@@ -542,8 +543,9 @@ echo "[6/6] Checking instance bootstrap..."
 # asked for prompts. Never ship a fixed password: generate one and show it only
 # when this run actually creates the instance.
 BOOTSTRAP_CREATED=false
-if [ "${INTERACTIVE_BOOTSTRAP:-false}" != "true" ] && [ -z "${TRESTLE_BOOTSTRAP_USERNAME:-}" ]; then
-    export TRESTLE_BOOTSTRAP_USERNAME="admin"
+BOOTSTRAP_GENERATED=false
+if [ "${INTERACTIVE_BOOTSTRAP:-false}" != "true" ]; then
+    export TRESTLE_BOOTSTRAP_USERNAME="${TRESTLE_BOOTSTRAP_USERNAME:-admin}"
     if [ -z "${TRESTLE_BOOTSTRAP_PASSWORD:-}" ]; then
         if command -v openssl >/dev/null 2>&1; then
             TRESTLE_BOOTSTRAP_PASSWORD="$(openssl rand -hex 12)"
@@ -551,24 +553,27 @@ if [ "${INTERACTIVE_BOOTSTRAP:-false}" != "true" ] && [ -z "${TRESTLE_BOOTSTRAP_
             TRESTLE_BOOTSTRAP_PASSWORD="$(head -c 12 /dev/urandom | od -An -tx1 | tr -d ' \n')"
         fi
         export TRESTLE_BOOTSTRAP_PASSWORD
+        BOOTSTRAP_GENERATED=true
     fi
     export TRESTLE_BOOTSTRAP_WORKSPACE_NAME="${TRESTLE_BOOTSTRAP_WORKSPACE_NAME:-Main Workspace}"
     export TRESTLE_BOOTSTRAP_WORKSPACE_SLUG="${TRESTLE_BOOTSTRAP_WORKSPACE_SLUG:-main}"
 fi
 
-# Run bootstrap (idempotent: exits 0 if already initialized)
-if ! BOOTSTRAP_OUTPUT="$(go run . bootstrap 2>&1)"; then
+# Preserve the real terminal for interactive password prompts; capture output
+# only for noninteractive bootstrap, where the generated credential is shown once.
+if [ "${INTERACTIVE_BOOTSTRAP:-false}" = "true" ]; then
+    go run . bootstrap
+else
+    if ! BOOTSTRAP_OUTPUT="$(go run . bootstrap 2>&1)"; then
+        printf "%s\n" "$BOOTSTRAP_OUTPUT"
+        red "  ! Bootstrap failed. Fix the database settings or run: go run . bootstrap"
+        exit 1
+    fi
     printf "%s\n" "$BOOTSTRAP_OUTPUT"
-    red "  ! Bootstrap did not finish. Sign-in may fail until this succeeds."
-    red "    Fix the database settings or run: go run . bootstrap"
-    BOOTSTRAP_OUTPUT=""
+    case "$BOOTSTRAP_OUTPUT" in
+        *"Bootstrap complete."*) BOOTSTRAP_CREATED=true ;;
+    esac
 fi
-if [ -n "$BOOTSTRAP_OUTPUT" ]; then
-    printf "%s\n" "$BOOTSTRAP_OUTPUT"
-fi
-case "$BOOTSTRAP_OUTPUT" in
-    *"Bootstrap complete."*) BOOTSTRAP_CREATED=true ;;
-esac
 
 # --- Launch Server ---
 if [ "$BIND_HOST" = "0.0.0.0" ] || [ "$BIND_HOST" = "::" ]; then
@@ -586,10 +591,11 @@ green "  🚀 TRESTLE IS READY AND RUNNING!"
 bold "=================================================================="
 cyan "  Web Application:  ${APP_URL}"
 cyan "  Database:         127.0.0.1:${POSTGRES_PORT} (db: trestle)"
-if [ "$BOOTSTRAP_CREATED" = true ]; then
-cyan "  Operator account: ${TRESTLE_BOOTSTRAP_USERNAME} / ${TRESTLE_BOOTSTRAP_PASSWORD}"
-cyan "  Change this password after signing in."
+if [ "$BOOTSTRAP_CREATED" = true ] && [ "$BOOTSTRAP_GENERATED" = true ]; then
+    cyan "  Initial login: ${TRESTLE_BOOTSTRAP_USERNAME} / ${TRESTLE_BOOTSTRAP_PASSWORD}"
+    cyan "  Store this initial password securely."
 fi
+if [ "$BOOTSTRAP_GENERATED" = true ]; then unset TRESTLE_BOOTSTRAP_PASSWORD; fi
 bold "=================================================================="
 echo "Press Ctrl+C to stop the application server."
 echo "(To stop the background database container later, run: ./run.sh stop)"

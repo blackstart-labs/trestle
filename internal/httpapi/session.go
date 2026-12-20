@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/google/uuid"
 
@@ -32,6 +33,10 @@ func (s *Server) resolveSession(next http.Handler) http.Handler {
 			resolved, err := identity.ResolveSession(r.Context(), s.Pool, c.Value)
 			if err != nil {
 				slog.Warn("session resolution database error", "error", err)
+				if strings.HasPrefix(r.URL.Path, "/api/") {
+					writeError(w, http.StatusServiceUnavailable, "session_unavailable", "Could not check your session. Try again.")
+					return
+				}
 			} else if resolved != nil {
 				r = r.WithContext(context.WithValue(r.Context(), sessionKey{}, &AuthenticatedSession{
 					SessionID: resolved.SessionID, User: resolved.User, CSRFTokenHash: resolved.CSRFTokenHash,
@@ -126,17 +131,12 @@ func (s *Server) updateProfile(w http.ResponseWriter, r *http.Request, session *
 	writeJSON(w, http.StatusOK, toUserResponse(u))
 }
 
-func (s *Server) getUserAvatar(w http.ResponseWriter, r *http.Request) {
+func (s *Server) getUserAvatar(w http.ResponseWriter, r *http.Request, session *AuthenticatedSession) {
 	userIDStr := r.PathValue("user_id")
 	var userID uuid.UUID
 	var err error
 	if userIDStr == "" || userIDStr == "me" {
-		sess := sessionFrom(r)
-		if sess == nil {
-			unauthorized(w)
-			return
-		}
-		userID = sess.User.ID
+		userID = session.User.ID
 	} else {
 		userID, err = uuid.Parse(userIDStr)
 		if err != nil {
@@ -144,13 +144,13 @@ func (s *Server) getUserAvatar(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	data, mime, updated, err := identity.GetUserAvatar(r.Context(), s.Pool, userID)
+	data, mime, updated, err := identity.GetUserAvatar(r.Context(), s.Pool, session.User.ID, userID)
 	if err != nil || len(data) == 0 {
 		notFound(w)
 		return
 	}
 	w.Header().Set("Content-Type", mime)
-	w.Header().Set("Cache-Control", "public, max-age=3600")
+	w.Header().Set("Cache-Control", "private, no-store")
 	w.Header().Set("Last-Modified", updated.Format(http.TimeFormat))
 	_, _ = w.Write(data)
 }
@@ -191,20 +191,24 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	username, err := identity.ParseUsername(*req.Username)
-	if err != nil {
-		s.Hasher.DummyVerify()
-		invalidCredentials(w)
-		return
-	}
+	// Invalid names share a bounded bucket; do not let malformed names bypass
+	// the IP limit and repeatedly trigger expensive password verification.
 	ip := peerIP(r)
 	if s.Limiter.Exceeded(ip, username) {
 		w.Header().Set("Retry-After", "900")
 		writeError(w, http.StatusTooManyRequests, "rate_limited", "Too many failed login attempts, please wait before trying again")
 		return
 	}
+	if err != nil {
+		s.Limiter.RecordFailure(ip, username)
+		s.Hasher.DummyVerify()
+		invalidCredentials(w)
+		return
+	}
 	ctx := r.Context()
 	userID, hash, found, err := identity.FindUserByUsername(ctx, s.Pool, username)
 	if err != nil {
+		s.Limiter.RecordFailure(ip, username)
 		s.Hasher.DummyVerify()
 		invalidCredentials(w)
 		return
@@ -246,7 +250,10 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 // logout revokes the current session; CSRF is validated by middleware.
 func (s *Server) logout(w http.ResponseWriter, r *http.Request, session *AuthenticatedSession) {
 	ctx := r.Context()
-	_ = identity.RevokeSession(ctx, s.Pool, session.SessionID)
+	if err := identity.RevokeSession(ctx, s.Pool, session.SessionID); err != nil {
+		internal(w, "failed to revoke session", err)
+		return
+	}
 	_ = identity.RecordAuditEvent(ctx, s.Pool, &session.User.ID, "session.revoked", map[string]any{})
 	w.Header().Add("Set-Cookie", "trestle-session=; HttpOnly"+s.secure()+"; SameSite=Lax; Path=/; Max-Age=0")
 	w.Header().Add("Set-Cookie", "trestle-csrf=; SameSite=Lax"+s.secure()+"; Path=/; Max-Age=0")

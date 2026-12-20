@@ -311,15 +311,28 @@ func GetProjectAvatar(ctx context.Context, db Querier, workspaceID, projectID uu
 	return data, mime, t, nil
 }
 
-func ArchiveProject(ctx context.Context, db Querier, actorID *uuid.UUID, workspaceID, projectID uuid.UUID) (Project, error) {
+// SetProjectArchived changes archive state atomically with its audit event.
+// The HTTP caller wraps this in a transaction.
+func SetProjectArchived(ctx context.Context, db Querier, actorID *uuid.UUID, workspaceID, projectID uuid.UUID, archived bool) (Project, error) {
+	now := time.Now().UTC()
+	var archivedAt *time.Time
+	event := "project.restored"
+	if archived {
+		archivedAt = &now
+		event = "project.archived"
+	}
 	p, err := scanProject(db.QueryRow(ctx, `UPDATE projects
-		SET archived_at = $1, updated_at = $1
-		WHERE id = $2 AND workspace_id = $3
-		RETURNING `+projectColumns, time.Now().UTC(), projectID, workspaceID))
+		SET archived_at = $1, updated_at = $2
+		WHERE id = $3 AND workspace_id = $4 AND (archived_at IS NOT NULL) <> $5
+		RETURNING `+projectColumns, archivedAt, now, projectID, workspaceID, archived))
+	if errors.Is(err, pgx.ErrNoRows) {
+		// Repeating an already-applied archive/restore is a no-op.
+		return GetProject(ctx, db, workspaceID, projectID)
+	}
 	if err != nil {
 		return Project{}, mapErr(err)
 	}
-	return p, audit(ctx, db, actorID, "project.archived", map[string]any{"workspace_id": workspaceID, "project_id": projectID})
+	return p, audit(ctx, db, actorID, event, map[string]any{"workspace_id": workspaceID, "project_id": projectID})
 }
 
 // ---------------------------------------------------------------------------

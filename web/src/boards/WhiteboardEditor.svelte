@@ -90,7 +90,6 @@
   let menuOpen = $state(false);
   let propertiesOpen = $state(true);
   let precisionOpen = $state(false);
-  let extraToolsOpen = $state(false);
   let sketchy = $state(true);
   let grid = $state(true);
 
@@ -791,6 +790,12 @@
 
   function onKeyDown(e: KeyboardEvent) {
     const target = e.target as HTMLElement;
+    if (e.defaultPrevented || showDeleteConfirm) return;
+    if (menuOpen && e.key === "Escape") {
+      e.preventDefault();
+      menuOpen = false;
+      return;
+    }
     if (
       target.tagName === "INPUT" ||
       target.tagName === "TEXTAREA" ||
@@ -800,6 +805,16 @@
       else if (e.key === "Enter" && !e.shiftKey) finishText(false);
       return;
     }
+
+    // Keyboard shortcuts belong to the canvas, not menu buttons or other
+    // focused controls. In particular Space must activate a focused button.
+    if (
+      e.defaultPrevented ||
+      showDeleteConfirm ||
+      menuOpen ||
+      !svg?.contains(target)
+    )
+      return;
 
     if (e.key === " " && !spaceHeld) {
       e.preventDefault();
@@ -936,6 +951,7 @@
   }
 
   onMount(() => {
+    propertiesOpen = !matchMedia("(max-width: 60rem)").matches;
     const observer = new ResizeObserver((entries) => {
       const rect = entries[0]?.contentRect;
       if (rect && rect.width > 0 && rect.height > 0) {
@@ -945,20 +961,8 @@
     });
     if (stage) observer.observe(stage);
 
-    const handleBeforeNav = (e: Event) => {
-      if (saving) {
-        e.preventDefault();
-        return;
-      }
-      if (dirty && editable) {
-        finishText();
-        onsave(false);
-      }
-    };
-    window.addEventListener("trestle:before-navigate", handleBeforeNav);
     return () => {
       observer.disconnect();
-      window.removeEventListener("trestle:before-navigate", handleBeforeNav);
     };
   });
 </script>
@@ -1086,6 +1090,30 @@
           {/if}
 
           {#if canArchive && board.id}
+            <button
+              type="button"
+              class="menu-item"
+              disabled={saving || dirty}
+              onclick={() => {
+                if (
+                  confirm(
+                    board.archived
+                      ? "Restore this whiteboard so Workspace members can edit it?"
+                      : "Archive this whiteboard? It remains readable and can be restored.",
+                  )
+                ) {
+                  onsave(!board.archived);
+                  menuOpen = false;
+                }
+              }}
+            >
+              <Icon name="archive" size={16} />
+              <span
+                >{board.archived
+                  ? "Restore whiteboard"
+                  : "Archive whiteboard"}</span
+              >
+            </button>
             <button
               type="button"
               class="menu-item danger-item"
@@ -1272,18 +1300,6 @@
       >
         <Icon name="eraser" size={18} />
       </button>
-
-      <!-- Extra tools / More -->
-      <button
-        type="button"
-        class="tool-btn"
-        class:active={extraToolsOpen}
-        aria-label="Extra tools"
-        title="Extra tools"
-        onclick={() => (extraToolsOpen = !extraToolsOpen)}
-      >
-        <Icon name="more" size={18} />
-      </button>
     </header>
   </div>
 
@@ -1293,188 +1309,203 @@
     or use the hand tool
   </div>
 
-  <!-- Right Floating Properties Palette (Always visible) -->
-  <aside class="whiteboard-properties card" aria-label="Palette and properties">
-    <div class="prop-head">
-      <span class="prop-title">Palette & Properties</span>
-    </div>
-
-    <div class="prop-body">
-      <!-- Stroke Color -->
-      <div class="prop-section">
-        <span class="prop-label">Stroke</span>
-        <div class="swatches" role="radiogroup" aria-label="Stroke color">
-          {#each colors as c}
-            <button
-              type="button"
-              class="swatch"
-              class:selected={(primaryObject?.color || defaults.color) === c}
-              style:--swatch-color={`var(${c === "ink" ? "--text" : `--${c}`})`}
-              aria-label={`${c} stroke`}
-              onclick={() => patchSelected({ color: c })}
-            ></button>
-          {/each}
-        </div>
+  {#if editable}
+    <button
+      type="button"
+      class="btn-quiet btn-icon menu-trigger properties-trigger"
+      aria-label="Object properties"
+      aria-expanded={propertiesOpen}
+      onclick={() => (propertiesOpen = !propertiesOpen)}
+      ><Icon name="palette" size={20} /></button
+    >
+  {/if}
+  <!-- Right Floating Properties Palette -->
+  {#if editable && propertiesOpen}
+    <aside
+      class="whiteboard-properties card"
+      aria-label="Palette and properties"
+    >
+      <div class="prop-head">
+        <span class="prop-title">Palette & Properties</span>
       </div>
 
-      <!-- Background / Fill -->
-      <div class="prop-section">
-        <span class="prop-label">Background</span>
-        <div class="swatches" role="radiogroup" aria-label="Fill color">
-          <button
-            type="button"
-            class="swatch swatch-none"
-            class:selected={(primaryObject?.fill ?? defaults.fill) === "none"}
-            aria-label="No fill"
-            onclick={() => patchSelected({ fill: "none" })}
-          ></button>
-          {#each colors as c}
-            <button
-              type="button"
-              class="swatch"
-              class:selected={(primaryObject?.fill ?? defaults.fill) === c}
-              style:--swatch-color={`var(${c === "ink" ? "--selected" : `--${c}-soft`})`}
-              aria-label={`${c} fill`}
-              onclick={() => patchSelected({ fill: c })}
-            ></button>
-          {/each}
-        </div>
-      </div>
-
-      <!-- Stroke Width -->
-      <div class="prop-section">
-        <span class="prop-label">Stroke width</span>
-        <div class="segmented-control" role="group" aria-label="Stroke width">
-          {#each [2, 4, 6] as w}
-            <button
-              type="button"
-              class="seg-btn"
-              class:active={(primaryObject?.strokeWidth ||
-                defaults.strokeWidth) === w}
-              aria-label={`${w} pixel stroke`}
-              title={`${w}px`}
-              onclick={() => patchSelected({ strokeWidth: w })}
-            >
-              <span class="line-sample" style:--line-weight={`${w}px`}></span>
-            </button>
-          {/each}
-        </div>
-      </div>
-
-      <!-- Stroke Style -->
-      <div class="prop-section">
-        <span class="prop-label">Stroke style</span>
-        <div class="segmented-control" role="group" aria-label="Stroke style">
-          <button
-            type="button"
-            class="seg-btn"
-            class:active={!(primaryObject?.dashed ?? defaults.dashed)}
-            onclick={() => patchSelected({ dashed: false })}
-          >
-            Solid
-          </button>
-          <button
-            type="button"
-            class="seg-btn"
-            class:active={!!(primaryObject?.dashed ?? defaults.dashed)}
-            onclick={() => patchSelected({ dashed: true })}
-          >
-            Dashed
-          </button>
-        </div>
-      </div>
-
-      <!-- Font Size & Align (for text and note) -->
-      {#if !primaryObject || primaryObject.kind === "text" || primaryObject.kind === "note"}
+      <div class="prop-body">
+        <!-- Stroke Color -->
         <div class="prop-section">
-          <span class="prop-label">Text size</span>
-          <div class="segmented-control" role="group" aria-label="Text size">
-            {#each [14, 18, 24, 32] as s}
+          <span class="prop-label">Stroke</span>
+          <div class="swatches" role="radiogroup" aria-label="Stroke color">
+            {#each colors as c}
+              <button
+                type="button"
+                class="swatch"
+                class:selected={(primaryObject?.color || defaults.color) === c}
+                style:--swatch-color={`var(${c === "ink" ? "--text" : `--${c}`})`}
+                aria-label={`${c} stroke`}
+                onclick={() => patchSelected({ color: c })}
+              ></button>
+            {/each}
+          </div>
+        </div>
+
+        <!-- Background / Fill -->
+        <div class="prop-section">
+          <span class="prop-label">Background</span>
+          <div class="swatches" role="radiogroup" aria-label="Fill color">
+            <button
+              type="button"
+              class="swatch swatch-none"
+              class:selected={(primaryObject?.fill ?? defaults.fill) === "none"}
+              aria-label="No fill"
+              onclick={() => patchSelected({ fill: "none" })}
+            ></button>
+            {#each colors as c}
+              <button
+                type="button"
+                class="swatch"
+                class:selected={(primaryObject?.fill ?? defaults.fill) === c}
+                style:--swatch-color={`var(${c === "ink" ? "--selected" : `--${c}-soft`})`}
+                aria-label={`${c} fill`}
+                onclick={() => patchSelected({ fill: c })}
+              ></button>
+            {/each}
+          </div>
+        </div>
+
+        <!-- Stroke Width -->
+        <div class="prop-section">
+          <span class="prop-label">Stroke width</span>
+          <div class="segmented-control" role="group" aria-label="Stroke width">
+            {#each [2, 4, 6] as w}
               <button
                 type="button"
                 class="seg-btn"
-                class:active={(primaryObject?.fontSize || defaults.fontSize) ===
-                  s}
-                onclick={() => patchSelected({ fontSize: s })}
+                class:active={(primaryObject?.strokeWidth ||
+                  defaults.strokeWidth) === w}
+                aria-label={`${w} pixel stroke`}
+                title={`${w}px`}
+                onclick={() => patchSelected({ strokeWidth: w })}
               >
-                {s === 14 ? "S" : s === 18 ? "M" : s === 24 ? "L" : "XL"}
+                <span class="line-sample" style:--line-weight={`${w}px`}></span>
               </button>
             {/each}
           </div>
         </div>
-      {/if}
 
-      <!-- Actions on selected elements -->
-      {#if selectedObjects.length}
-        <div class="prop-section actions-section">
-          <span class="prop-label">Actions</span>
-          <div class="action-buttons">
+        <!-- Stroke Style -->
+        <div class="prop-section">
+          <span class="prop-label">Stroke style</span>
+          <div class="segmented-control" role="group" aria-label="Stroke style">
             <button
               type="button"
-              class="btn-quiet btn-compact"
-              onclick={duplicate}
-              title="Duplicate (Ctrl+D)"
+              class="seg-btn"
+              class:active={!(primaryObject?.dashed ?? defaults.dashed)}
+              onclick={() => patchSelected({ dashed: false })}
             >
-              <Icon name="copy" size={14} />
-              <span>Duplicate</span>
+              Solid
             </button>
             <button
               type="button"
-              class="btn-quiet btn-compact"
-              onclick={bringForward}
-              title="Bring forward"
+              class="seg-btn"
+              class:active={!!(primaryObject?.dashed ?? defaults.dashed)}
+              onclick={() => patchSelected({ dashed: true })}
             >
-              <Icon name="arrow-up" size={14} />
-              <span>Front</span>
-            </button>
-            <button
-              type="button"
-              class="btn-quiet btn-compact"
-              onclick={sendToBack}
-              title="Send to back"
-            >
-              <Icon name="arrow-down" size={14} />
-              <span>Back</span>
-            </button>
-            <button
-              type="button"
-              class="btn-quiet btn-compact danger-btn"
-              onclick={() => remove()}
-              title="Delete (Del)"
-            >
-              <Icon name="trash" size={14} />
-              <span>Delete</span>
+              Dashed
             </button>
           </div>
         </div>
-      {/if}
 
-      <!-- Precision Coordinates Accordion (Preserves e2e test compatibility) -->
-      <details class="precision-drawer" bind:open={precisionOpen}>
-        <summary>Draw with coordinates</summary>
-        <div class="precision-content">
-          <label for="wb-stroke-pts" class="visually-hidden"
-            >Stroke points</label
-          >
-          <input
-            id="wb-stroke-pts"
-            class="precision-input"
-            aria-label="Stroke points"
-            placeholder="100,100 200,160 300,100"
-            bind:value={precisionPoints}
-            disabled={!editable}
-          />
-          <Button
-            variant="secondary"
-            disabled={!editable || !precisionPoints.trim()}
-            onclick={addStrokeFromPoints}
-          >
-            Add stroke from points
-          </Button>
-        </div>
-      </details>
-    </div>
-  </aside>
+        <!-- Font Size & Align (for text and note) -->
+        {#if !primaryObject || primaryObject.kind === "text" || primaryObject.kind === "note"}
+          <div class="prop-section">
+            <span class="prop-label">Text size</span>
+            <div class="segmented-control" role="group" aria-label="Text size">
+              {#each [14, 18, 24, 32] as s}
+                <button
+                  type="button"
+                  class="seg-btn"
+                  class:active={(primaryObject?.fontSize ||
+                    defaults.fontSize) === s}
+                  onclick={() => patchSelected({ fontSize: s })}
+                >
+                  {s === 14 ? "S" : s === 18 ? "M" : s === 24 ? "L" : "XL"}
+                </button>
+              {/each}
+            </div>
+          </div>
+        {/if}
+
+        <!-- Actions on selected elements -->
+        {#if selectedObjects.length}
+          <div class="prop-section actions-section">
+            <span class="prop-label">Actions</span>
+            <div class="action-buttons">
+              <button
+                type="button"
+                class="btn-quiet btn-compact"
+                onclick={duplicate}
+                title="Duplicate (Ctrl+D)"
+              >
+                <Icon name="copy" size={14} />
+                <span>Duplicate</span>
+              </button>
+              <button
+                type="button"
+                class="btn-quiet btn-compact"
+                onclick={bringForward}
+                title="Bring forward"
+              >
+                <Icon name="arrow-up" size={14} />
+                <span>Front</span>
+              </button>
+              <button
+                type="button"
+                class="btn-quiet btn-compact"
+                onclick={sendToBack}
+                title="Send to back"
+              >
+                <Icon name="arrow-down" size={14} />
+                <span>Back</span>
+              </button>
+              <button
+                type="button"
+                class="btn-quiet btn-compact danger-btn"
+                onclick={() => remove()}
+                title="Delete (Del)"
+              >
+                <Icon name="trash" size={14} />
+                <span>Delete</span>
+              </button>
+            </div>
+          </div>
+        {/if}
+
+        <!-- Precision Coordinates Accordion (Preserves e2e test compatibility) -->
+        <details class="precision-drawer" bind:open={precisionOpen}>
+          <summary>Draw with coordinates</summary>
+          <div class="precision-content">
+            <label for="wb-stroke-pts" class="visually-hidden"
+              >Stroke points</label
+            >
+            <input
+              id="wb-stroke-pts"
+              class="precision-input"
+              aria-label="Stroke points"
+              placeholder="100,100 200,160 300,100"
+              bind:value={precisionPoints}
+              disabled={!editable}
+            />
+            <Button
+              variant="secondary"
+              disabled={!editable || !precisionPoints.trim()}
+              onclick={addStrokeFromPoints}
+            >
+              Add stroke from points
+            </Button>
+          </div>
+        </details>
+      </div>
+    </aside>
+  {/if}
 
   <!-- Bottom-Left Floating Zoom & History Island -->
   <footer
@@ -1590,6 +1621,8 @@
         <input
           bind:this={labelInput}
           class="inline-text-input"
+          aria-label="Edit shape text"
+          maxlength="200"
           bind:value={textDraft}
           oninput={() => {
             const el = scene.elements.find((e) => e.id === textEdit);
@@ -1672,7 +1705,9 @@
     position: absolute;
     top: 48px;
     left: 0;
-    width: 260px;
+    width: min(260px, calc(100vw - 2 * var(--space-4)));
+    max-height: calc(100dvh - 8rem);
+    overflow-y: auto;
     background: var(--surface-float);
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
@@ -1824,12 +1859,18 @@
   }
 
   /* Right Floating Properties Palette */
-  .whiteboard-properties {
+  .properties-trigger {
     position: absolute;
-    top: calc(var(--space-4) + 16px);
+    top: var(--space-4);
     right: var(--space-4);
     z-index: var(--layer-overlay);
-    width: 240px;
+  }
+  .whiteboard-properties {
+    position: absolute;
+    top: calc(var(--space-4) + 48px);
+    right: var(--space-4);
+    z-index: var(--layer-overlay);
+    width: min(240px, calc(100% - 2 * var(--space-4)));
     background: var(--surface-float);
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
@@ -2069,14 +2110,20 @@
   }
 
   @media (max-width: 60rem) {
-    .whiteboard-dock {
+    .top-dock-container {
       top: auto;
       bottom: var(--space-4);
-      left: 50%;
-      transform: translateX(-50%);
-      width: calc(100% - 32px);
+      width: calc(100% - 2 * var(--space-4));
+    }
+    .whiteboard-dock {
+      width: 100%;
       overflow-x: auto;
       justify-content: flex-start;
+    }
+    .whiteboard-dock .tool-btn {
+      flex: none;
+      width: var(--control-height);
+      height: var(--control-height);
     }
 
     .whiteboard-zoom-dock {

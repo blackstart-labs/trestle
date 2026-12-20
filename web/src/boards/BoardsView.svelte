@@ -168,11 +168,16 @@
           creation_key: creationKey,
         },
       );
+      const wasArchived = current.archived;
       current = data;
       title = data.title;
       scene = data.scene;
       baseline = JSON.stringify({ title, scene });
-      success = archive ? "Board archived." : "Board saved.";
+      success = archive
+        ? "Board archived."
+        : wasArchived
+          ? "Board restored."
+          : "Board saved.";
     } catch (e) {
       error =
         e instanceof Error

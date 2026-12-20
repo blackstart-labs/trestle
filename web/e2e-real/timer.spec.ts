@@ -11,7 +11,7 @@ test("real timer survives reload and a lost stop response does not duplicate tim
     .fill("board-browser-test-only");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(
-    page.getByRole("link", { name: "Boards", exact: true }),
+    page.getByRole("link", { name: "Dashboard", exact: true }),
   ).toBeVisible();
 
   const cookies = await context.cookies();
@@ -28,7 +28,7 @@ test("real timer survives reload and a lost stop response does not duplicate tim
     expect(discarded.status()).toBe(200);
     await page.reload();
     await expect(
-      page.getByRole("link", { name: "Boards", exact: true }),
+      page.getByRole("link", { name: "Dashboard", exact: true }),
     ).toBeVisible();
   }
 
