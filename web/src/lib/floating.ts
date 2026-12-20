@@ -31,23 +31,46 @@ export const floating: Action<HTMLElement, FloatingOptions> = (
     const vw = window.innerWidth;
     const vh = window.innerHeight;
 
-    if (opts.matchWidth) node.style.minWidth = `${a.width}px`;
-    node.style.maxWidth = `${vw - margin * 2}px`;
+    const availableWidth = Math.max(0, vw - margin * 2);
+    // Measure natural height on every placement; the previous max-height
+    // must not bias which side we choose after scrolling or resizing.
+    node.style.minWidth = opts.matchWidth
+      ? `${Math.min(a.width, availableWidth)}px`
+      : "";
+    node.style.maxWidth = `${availableWidth}px`;
+    node.style.maxHeight = "none";
     const w = node.offsetWidth;
     const h = node.offsetHeight;
 
     let left = opts.align === "end" ? a.right - w : a.left;
     left = Math.max(margin, Math.min(left, vw - w - margin));
 
-    const below = vh - a.bottom - gap - margin;
-    const above = a.top - gap - margin;
+    const below = Math.max(0, vh - a.bottom - gap - margin);
+    const above = Math.max(0, a.top - gap - margin);
     const flip = h > below && above > below;
-    const top = flip ? a.top - gap - Math.min(h, above) : a.bottom + gap;
-    node.style.maxHeight = `${Math.max(160, flip ? above : below)}px`;
+    const availableHeight = Math.max(
+      0,
+      Math.min(vh - margin * 2, flip ? above : below),
+    );
+    node.style.maxHeight = `${availableHeight}px`;
+    const height = Math.min(h, availableHeight);
+    const top = Math.max(
+      margin,
+      Math.min(
+        flip ? a.top - gap - height : a.bottom + gap,
+        vh - margin - height,
+      ),
+    );
     const originX = Math.max(0, Math.min(w, a.left + a.width / 2 - left));
     node.style.transformOrigin = `${Math.round(originX)}px ${flip ? "100%" : "0"}`;
     node.style.left = `${Math.round(left)}px`;
     node.style.top = `${Math.round(top)}px`;
+  }
+
+  function onScroll(event: Event) {
+    // An option list's own scrolling must not reposition or reset its scroll.
+    if (event.target instanceof Node && node.contains(event.target)) return;
+    place();
   }
 
   function onPointerDown(e: PointerEvent) {
@@ -59,7 +82,7 @@ export const floating: Action<HTMLElement, FloatingOptions> = (
   place();
   const raf = requestAnimationFrame(place);
   window.addEventListener("resize", place);
-  window.addEventListener("scroll", place, true);
+  window.addEventListener("scroll", onScroll, true);
   document.addEventListener("pointerdown", onPointerDown, true);
 
   return {
@@ -70,7 +93,7 @@ export const floating: Action<HTMLElement, FloatingOptions> = (
     destroy() {
       cancelAnimationFrame(raf);
       window.removeEventListener("resize", place);
-      window.removeEventListener("scroll", place, true);
+      window.removeEventListener("scroll", onScroll, true);
       document.removeEventListener("pointerdown", onPointerDown, true);
       node.remove();
     },

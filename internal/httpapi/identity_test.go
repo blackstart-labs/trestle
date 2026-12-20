@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/maruf-pfc/trestle/internal/identity"
@@ -214,4 +216,46 @@ func TestWorkspaceMembershipsLifecycleAndAuthorization(t *testing.T) {
 	if role, err := identity.GetUserMembership(ctx, app.pool, wsID, bob.ID); err != nil || role != "" {
 		t.Errorf("bob still a member: %q %v", role, err)
 	}
+}
+
+func TestMalformedLoginRateLimit(t *testing.T) {
+	// Malformed names should not need a database to enforce the limiter.
+	hasher, err := identity.NewHasher(4096, 1, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := &Server{Hasher: hasher, Limiter: identity.NewLoginLimiter()}
+	for i := 0; i < 6; i++ {
+		req := httptest.NewRequest("POST", "/api/v1/session", strings.NewReader(`{"username":"!","password":"invalid"}`))
+		req.Header.Set("Content-Type", "application/json")
+		res := httptest.NewRecorder()
+		server.login(res, req)
+		want := http.StatusUnauthorized
+		if i == 5 {
+			want = http.StatusTooManyRequests
+		}
+		if res.Code != want {
+			t.Fatalf("attempt %d returned %d; want %d", i+1, res.Code, want)
+		}
+	}
+}
+
+func TestUserAvatarRequiresSharedWorkspace(t *testing.T) {
+	app := newApp(t)
+	const pw = "avatar-password"
+	owner, workspace := ptBootstrap(app, "owner", pw, "Owner", "Workspace", "workspace")
+	member := app.createUser("member", pw, "Member")
+	outsider := app.createUser("outsider", pw, "Outsider")
+	ptAddMember(app, owner.ID, workspace, member.ID, "member")
+	if err := identity.SetUserAvatar(t.Context(), app.pool, owner.ID, []byte("image"), "image/png"); err != nil {
+		t.Fatal(err)
+	}
+	path := "/api/v1/users/" + owner.ID.String() + "/avatar"
+	ptExpect(t, app.anon().do("GET", path, nil), http.StatusUnauthorized)
+	ptExpect(t, app.login(outsider.Username, pw).do("GET", path, nil), http.StatusNotFound)
+	resp := ptExpect(t, app.login(member.Username, pw).do("GET", path, nil), http.StatusOK)
+	if got := resp.Header.Get("Cache-Control"); got != "private, no-store" {
+		t.Fatalf("avatar cache policy: %s", got)
+	}
+	ptExpect(t, app.login(owner.Username, pw).do("GET", "/api/v1/me/avatar", nil), http.StatusOK)
 }

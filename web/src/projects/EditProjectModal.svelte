@@ -25,6 +25,8 @@
   // svelte-ignore state_referenced_locally
   let description = $state(project.description);
   let newImage = $state("");
+  let readingImage = $state(false);
+  let imageRevision = 0;
   // svelte-ignore state_referenced_locally
   let newImagePreview = $state(project.image_url || "");
   let removeImage = $state(false);
@@ -38,17 +40,22 @@
       slug.trim().toLowerCase() !== project.slug ||
       description !== project.description ||
       newImage !== "" ||
+      readingImage ||
       (removeImage && Boolean(project.image_url)),
   );
 
   function handleImageFile(e: Event) {
     const input = e.target as HTMLInputElement;
     const file = input.files?.[0];
-    if (!file) return;
+    if (!file || saving) return;
+    input.value = "";
     if (file.size > 5 * 1024 * 1024) {
       error = "Image must be 5 MB or smaller.";
       return;
     }
+    const revision = ++imageRevision;
+    readingImage = true;
+    error = null;
     removeImage = false;
     if (newImagePreview && newImagePreview.startsWith("blob:")) {
       URL.revokeObjectURL(newImagePreview);
@@ -57,12 +64,24 @@
     newImagePreview = blobUrl;
     const reader = new FileReader();
     reader.onload = () => {
+      if (revision !== imageRevision) return;
       newImage = reader.result as string;
+      readingImage = false;
+    };
+    reader.onerror = () => {
+      if (revision !== imageRevision) return;
+      readingImage = false;
+      URL.revokeObjectURL(blobUrl);
+      newImage = "";
+      newImagePreview = project.image_url || "";
+      error = "Could not read the image. Choose it again.";
     };
     reader.readAsDataURL(file);
   }
 
   function handleRemoveImage() {
+    imageRevision++;
+    readingImage = false;
     newImage = "";
     if (newImagePreview && newImagePreview.startsWith("blob:")) {
       URL.revokeObjectURL(newImagePreview);
@@ -75,6 +94,7 @@
     if (saving) return;
     if (dirty && !confirm("Discard your unsaved changes to this project?"))
       return;
+    imageRevision++;
     if (newImagePreview && newImagePreview.startsWith("blob:")) {
       URL.revokeObjectURL(newImagePreview);
     }
@@ -83,7 +103,7 @@
 
   async function save(event: SubmitEvent) {
     event.preventDefault();
-    if (saving || !dirty || !canManage) return;
+    if (saving || readingImage || !dirty || !canManage) return;
     error = null;
     const trimmedName = name.trim();
     const normalizedSlug = slug.trim().toLowerCase();
@@ -290,7 +310,7 @@
       <Button
         type="submit"
         variant="primary"
-        disabled={saving || !dirty || !canManage}
+        disabled={saving || readingImage || !dirty || !canManage}
         >{#snippet children()}{saving
             ? "Saving…"
             : "Save project"}{/snippet}</Button

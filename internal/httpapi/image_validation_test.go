@@ -40,3 +40,21 @@ func TestMultipartImageSizeBound(t *testing.T) {
 		t.Fatal("oversized upload accepted")
 	}
 }
+
+func TestProjectImageJSONLimit(t *testing.T) {
+	var payload struct {
+		Image string `json:"image"`
+	}
+	// Base64 expands a 5 MiB file beyond the ordinary JSON request limit.
+	body := `{"image":"` + strings.Repeat("A", base64.StdEncoding.EncodedLen(5<<20)) + `"}`
+	req := httptest.NewRequest("POST", "/", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	if !decodeJSONLimit(httptest.NewRecorder(), req, &payload, maxProjectImageBody) {
+		t.Fatal("valid image-sized JSON request was rejected")
+	}
+	req = httptest.NewRequest("POST", "/", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	if decodeJSON(httptest.NewRecorder(), req, &payload) {
+		t.Fatal("ordinary request must keep its smaller size limit")
+	}
+}

@@ -208,6 +208,13 @@ func TestProjectAndTaskLifecycleEndToEnd(t *testing.T) {
 	ptEq(t, "archived", arch["archived"], true)
 	ptLen(t, "projects", c.do("GET", base, nil).JSON(t)["projects"], 0)
 	ptLen(t, "projects", c.do("GET", base+"?include_archived=true", nil).JSON(t)["projects"], 1)
+	// Restoring preserves the project and its tasks; repeated requests are safe.
+	for range 2 {
+		restored := ptExpect(t, c.do("POST", base+"/"+projID+"/restore", nil), http.StatusOK).JSON(t)
+		ptEq(t, "archived", restored["archived"], false)
+	}
+	ptLen(t, "projects", c.do("GET", base, nil).JSON(t)["projects"], 1)
+	ptEq(t, "total", c.do("GET", tasks, nil).JSON(t)["total"], 1)
 }
 
 func TestProjectAndTaskAuthorizationAndIsolation(t *testing.T) {
@@ -232,6 +239,7 @@ func TestProjectAndTaskAuthorizationAndIsolation(t *testing.T) {
 	bc := app.login("bob", pw)
 	ptExpect(t, bc.do("GET", base, nil), http.StatusNotFound)
 	ptExpect(t, bc.do("GET", proj, nil), http.StatusNotFound)
+	ptExpect(t, bc.do("POST", proj+"/restore", nil), http.StatusNotFound)
 	ptExpect(t, bc.do("GET", proj+"/tasks", nil), http.StatusNotFound)
 	ptExpect(t, bc.do("POST", proj+"/tasks", map[string]any{"title": "Intruder task"}), http.StatusNotFound)
 	ptExpect(t, bc.do("PATCH", task, map[string]any{"title": "Hacked"}), http.StatusNotFound)
@@ -242,6 +250,7 @@ func TestProjectAndTaskAuthorizationAndIsolation(t *testing.T) {
 	ptExpect(t, cc.do("GET", base, nil), http.StatusOK)
 	ptExpect(t, cc.do("POST", base, map[string]any{"name": "Charlie Proj", "slug": "charlie-p", "key": "CP"}), http.StatusForbidden)
 	ptExpect(t, cc.do("POST", proj+"/archive", nil), http.StatusForbidden)
+	ptExpect(t, cc.do("POST", proj+"/restore", nil), http.StatusForbidden)
 	ptExpect(t, cc.do("POST", proj+"/tasks", map[string]any{"title": "Charlie's task"}), http.StatusCreated)
 	ptExpect(t, cc.do("PATCH", task, map[string]any{"status": "started"}), http.StatusOK)
 	ptExpect(t, cc.do("DELETE", task, nil), http.StatusForbidden)

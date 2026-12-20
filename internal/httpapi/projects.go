@@ -70,6 +70,9 @@ func toProject(p projects.Project) projectItem {
 	}
 }
 
+// Allow a 5 MiB image encoded as base64 plus bounded JSON metadata.
+const maxProjectImageBody int64 = 8 << 20
+
 func parseImageData(raw string) ([]byte, string, error) {
 	b64 := raw
 	if idx := strings.Index(raw, ";base64,"); idx != -1 {
@@ -380,14 +383,11 @@ func (s *Server) createProject(w http.ResponseWriter, r *http.Request, session *
 		Description *string `json:"description"`
 		Image       *string `json:"image"`
 	}
-	if _, ok := pathIDs(w, r, "workspace_id"); !ok {
-		return
-	}
-	if !decodeJSON(w, r, &req) || !required(w, req.Name, req.Slug, req.Key) {
-		return
-	}
 	ids, _, ok := s.scope(w, r, session, true)
 	if !ok {
+		return
+	}
+	if !decodeJSONLimit(w, r, &req, maxProjectImageBody) || !required(w, req.Name, req.Slug, req.Key) {
 		return
 	}
 	name := strings.TrimSpace(*req.Name)
@@ -462,7 +462,7 @@ func (s *Server) updateProject(w http.ResponseWriter, r *http.Request, session *
 		Key         *string `json:"key"`
 		Image       *string `json:"image"`
 	}
-	if !decodeJSON(w, r, &req) {
+	if !decodeJSONLimit(w, r, &req, maxProjectImageBody) {
 		return
 	}
 	if req.Key != nil {
@@ -575,6 +575,14 @@ func (s *Server) deleteProjectImage(w http.ResponseWriter, r *http.Request, sess
 }
 
 func (s *Server) archiveProject(w http.ResponseWriter, r *http.Request, session *AuthenticatedSession) {
+	s.setProjectArchived(w, r, session, true)
+}
+
+func (s *Server) restoreProject(w http.ResponseWriter, r *http.Request, session *AuthenticatedSession) {
+	s.setProjectArchived(w, r, session, false)
+}
+
+func (s *Server) setProjectArchived(w http.ResponseWriter, r *http.Request, session *AuthenticatedSession, archived bool) {
 	ids, _, ok := s.scope(w, r, session, true, "project_id")
 	if !ok {
 		return
@@ -582,11 +590,11 @@ func (s *Server) archiveProject(w http.ResponseWriter, r *http.Request, session 
 	var p projects.Project
 	err := s.withTx(r.Context(), func(q projects.Querier) error {
 		var err error
-		p, err = projects.ArchiveProject(r.Context(), q, &session.User.ID, ids[0], ids[1])
+		p, err = projects.SetProjectArchived(r.Context(), q, &session.User.ID, ids[0], ids[1], archived)
 		return err
 	})
 	if err != nil {
-		storeError(w, err, "failed to archive project", "")
+		storeError(w, err, "failed to change project archive state", "")
 		return
 	}
 	writeJSON(w, http.StatusOK, toProject(p))

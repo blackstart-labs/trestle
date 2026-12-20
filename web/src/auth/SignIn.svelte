@@ -25,11 +25,6 @@
   let submitting = $state(false);
   let errorMessage = $state<string | null>(null);
 
-  function fillDemo() {
-    username = "admin";
-    password = "adminpassword123";
-  }
-
   async function submit(event: SubmitEvent) {
     event.preventDefault();
     if (submitting) return;
@@ -49,9 +44,6 @@
         }),
       });
 
-      // Clear password from state immediately after sending.
-      password = "";
-
       if (response.status === 200) {
         const user = (await response.json()) as User;
         onsuccess(user);
@@ -65,6 +57,7 @@
     } catch {
       errorMessage = "Could not sign in. Please verify your connection.";
     } finally {
+      password = "";
       submitting = false;
     }
   }
@@ -75,7 +68,7 @@
     <div class="auth-header">
       <BrandMark size={44} />
       <h2 id="signin-heading" tabindex="-1">Sign in</h2>
-      <p>Use your Trestle account to open your workspaces.</p>
+      <p>Open your workspaces, projects and tasks.</p>
     </div>
 
     <form onsubmit={submit} class="auth-form">
@@ -116,19 +109,8 @@
       </Button>
     </form>
 
-    <div class="demo-credentials">
-      <div class="demo-text">
-        <span class="demo-label">Local development login</span>
-        <span><code>admin</code> / <code>adminpassword123</code></span>
-      </div>
-      <button type="button" class="btn-quiet" onclick={fillDemo}>
-        Autofill
-      </button>
-    </div>
-
     <p class="auth-foot">
-      Accounts are provisioned by your instance operator. There is no public
-      sign-up.
+      Need an account or help signing in? Contact your instance operator.
     </p>
   </section>
 </div>
@@ -183,40 +165,12 @@
     margin-top: var(--space-1);
   }
 
-  .demo-credentials {
-    background:
-      var(--inset-fill) padding-box,
-      var(--inset-edge) border-box;
-    border: var(--border-width) solid transparent;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-3);
-    padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
-    border-radius: var(--radius);
-  }
-
-  .demo-text {
-    display: grid;
-    gap: 0.125rem;
-    min-width: 0;
-    font-size: var(--text-small);
-    color: var(--text-secondary);
-  }
-
-  .demo-label {
-    font-size: var(--text-xs);
-    font-weight: 600;
-    color: var(--text-muted);
-  }
-
-  .demo-text code {
-    color: var(--text);
-  }
-
   .auth-foot {
     font-size: var(--text-xs);
     color: var(--text-muted);
+    padding-top: var(--space-4);
+    border-top: var(--border-width) solid var(--line);
     text-align: center;
+    line-height: 1.5;
   }
 </style>

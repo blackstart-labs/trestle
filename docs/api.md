@@ -73,6 +73,7 @@ Response envelope:
 | `POST` | `/api/v1/session` | Authenticate with username and password. Returns the user object and sets `trestle-session` and `trestle-csrf` cookies. |
 | `DELETE` | `/api/v1/session` | Invalidate current session and clear cookies. |
 | `GET` | `/api/v1/me` | Return the profile of the currently signed-in user. |
+| `GET` | `/api/v1/me/avatar` or `/api/v1/users/{user_id}/avatar` | Retrieve your own avatar or that of a current shared Workspace member. Authentication required; no shared caching. |
 
 ### 2.2 Workspaces & Members
 
@@ -102,11 +103,12 @@ Workspace exports include archived Projects. A failed read returns an error inst
 
 | Method | Endpoint | Description |
 | --- | --- | --- |
-| `GET` | `/api/v1/workspaces/{ws_id}/projects` | List projects in the workspace. |
+| `GET` | `/api/v1/workspaces/{ws_id}/projects` | List active projects; `?include_archived=true` includes archived projects. |
 | `POST` | `/api/v1/workspaces/{ws_id}/projects` | Create a new project (name, key, description). |
 | `GET` | `/api/v1/projects/{id}` | Retrieve project details, task counters, and live completion stats. |
 | `PATCH` | `/api/v1/projects/{id}` | Update project name, description, or slug. |
-| `POST` | `/api/v1/projects/{id}/archive` | Archive or unarchive a project. |
+| `POST` | `/api/v1/workspaces/{ws_id}/projects/{id}/archive` | Hide a Project from the active list (owner/admin only); preserve data. |
+| `POST` | `/api/v1/workspaces/{ws_id}/projects/{id}/restore` | Return an archived Project to the active list (owner/admin only). Idempotent. |
 | `GET` | `/api/v1/projects/{id}/image` | Retrieve project avatar image. |
 | `PUT` | `/api/v1/projects/{id}/image` | Upload project avatar image (PNG, JPEG, WebP, SVG). |
 | `DELETE` | `/api/v1/projects/{id}/image` | Remove project avatar image. |

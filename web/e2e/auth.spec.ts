@@ -71,3 +71,13 @@ test.describe("Authentication flow", () => {
     expect(scrollWidth).toBeLessThanOrEqual(360);
   });
 });
+
+test("sign-in never advertises a shared default password", async ({ page }) => {
+  await page.goto("/#signin");
+  await expect(
+    page.getByRole("heading", { name: "Sign in", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Autofill" })).toHaveCount(0);
+  await expect(page.getByLabel("Password")).toHaveValue("");
+  await expect(page.getByText(/Contact your instance operator/)).toBeVisible();
+});

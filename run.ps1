@@ -273,7 +273,7 @@ if (Test-PortInUse -HostAddress "127.0.0.1" -Port $TargetPgPort) {
         $running = Invoke-Expression "$ComposeCmd ps -q --status running db 2>`$null"
         if ($running) { $OurDbRunning = $true }
     }
-    if ($OurDbRunning) {
+    if ($OurDbRunning -or -not $ComposeCmd) {
         $ResolvedPgPort = $TargetPgPort
         Write-Host "  ✓ Reusing running Trestle database on 127.0.0.1:$ResolvedPgPort" -ForegroundColor Green
     } else {
@@ -310,10 +310,19 @@ $PgPassword = if ($EnvSettings.ContainsKey("POSTGRES_PASSWORD")) { $EnvSettings[
 }
 
 $BindAddr = "127.0.0.1:$ResolvedWebPort"
-$DbUrl = "postgres://trestle:${PgPassword}@127.0.0.1:${ResolvedPgPort}/trestle"
+$EncodedPgPassword = [Uri]::EscapeDataString($PgPassword)
+$DbUrl = "postgres://trestle:${EncodedPgPassword}@127.0.0.1:${ResolvedPgPort}/trestle"
 
-# Write .env
-@"
+# Preserve unrelated settings, such as configured public URLs or credentials.
+$ManagedKeys = @("POSTGRES_PASSWORD", "POSTGRES_PORT", "DATABASE_URL", "TRESTLE_BIND_ADDR", "TRESTLE_DEV_MODE", "TRESTLE_MAX_DB_CONNECTIONS", "TRESTLE_DB_TIMEOUT_MS")
+$Unmanaged = if (Test-Path ".env") {
+    Get-Content ".env" | Where-Object { $_ -notmatch '^\s*([^#=]+)=' -or $ManagedKeys -notcontains $matches[1].Trim() }
+}
+$MaxConnections = if ($env:TRESTLE_MAX_DB_CONNECTIONS) { $env:TRESTLE_MAX_DB_CONNECTIONS } else { "5" }
+$DbTimeout = if ($env:TRESTLE_DB_TIMEOUT_MS) { $env:TRESTLE_DB_TIMEOUT_MS } else { "2000" }
+
+# Write .env without a UTF-8 BOM (Windows PowerShell 5.1 adds one otherwise).
+$Managed = @"
 # Trestle local configuration
 # Generated automatically by run.ps1 — preserves custom values when present.
 POSTGRES_PASSWORD=$PgPassword
@@ -321,9 +330,10 @@ POSTGRES_PORT=$ResolvedPgPort
 DATABASE_URL=$DbUrl
 TRESTLE_BIND_ADDR=$BindAddr
 TRESTLE_DEV_MODE=true
-TRESTLE_MAX_DB_CONNECTIONS=5
-TRESTLE_DB_TIMEOUT_MS=2000
-"@ | Out-File -FilePath ".env" -Encoding utf8
+TRESTLE_MAX_DB_CONNECTIONS=$MaxConnections
+TRESTLE_DB_TIMEOUT_MS=$DbTimeout
+"@
+[System.IO.File]::WriteAllLines((Join-Path (Get-Location) ".env"), [string[]](@($Unmanaged) + $Managed), (New-Object System.Text.UTF8Encoding($false)))
 
 [System.Environment]::SetEnvironmentVariable("POSTGRES_PASSWORD", $PgPassword)
 [System.Environment]::SetEnvironmentVariable("POSTGRES_PORT", "$ResolvedPgPort")
@@ -352,7 +362,9 @@ if ($ComposeCmd) {
     }
     # Postgres reads POSTGRES_PASSWORD only when the volume is first created; keep it in sync with .env.
     $compose = $ComposeCmd -split " "
-    "ALTER USER trestle WITH PASSWORD '$PgPassword';" | & $compose[0] $compose[1..9] exec -T db psql -q -U trestle -d trestle | Out-Null
+    # psql quotes the variable as a SQL literal, including apostrophes.
+    "ALTER USER trestle WITH PASSWORD :'pw';" | & $compose[0] $compose[1] exec -T db psql -q -v ON_ERROR_STOP=1 -v "pw=$PgPassword" -U trestle -d trestle | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "Could not synchronize the database password." }
     Write-Host "  ✓ PostgreSQL is healthy and accepting connections." -ForegroundColor Green
 } else {
     if (-not (Test-PortInUse -HostAddress "127.0.0.1" -Port $ResolvedPgPort)) {
@@ -409,15 +421,33 @@ Write-Host "  ✓ Database schema is up to date." -ForegroundColor Green
 # 6. Instance Bootstrap
 Write-Host ""
 Write-Host "[6/6] Checking instance bootstrap..."
+$GeneratedPassword = $false
+$BootstrapCreated = $false
 if (-not $Interactive) {
-    [System.Environment]::SetEnvironmentVariable("TRESTLE_BOOTSTRAP_USERNAME", "admin")
-    [System.Environment]::SetEnvironmentVariable("TRESTLE_BOOTSTRAP_PASSWORD", "adminpassword123")
-    [System.Environment]::SetEnvironmentVariable("TRESTLE_BOOTSTRAP_WORKSPACE_NAME", "Main Workspace")
-    [System.Environment]::SetEnvironmentVariable("TRESTLE_BOOTSTRAP_WORKSPACE_SLUG", "main")
-}
+    if (-not $env:TRESTLE_BOOTSTRAP_USERNAME) { $env:TRESTLE_BOOTSTRAP_USERNAME = "admin" }
+    if (-not $env:TRESTLE_BOOTSTRAP_PASSWORD) {
+        $bytes = New-Object byte[] 12
+        $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+        try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
+        $env:TRESTLE_BOOTSTRAP_PASSWORD = [System.BitConverter]::ToString($bytes).Replace("-", "").ToLowerInvariant()
+        $GeneratedPassword = $true
+    }
+    if (-not $env:TRESTLE_BOOTSTRAP_WORKSPACE_NAME) { $env:TRESTLE_BOOTSTRAP_WORKSPACE_NAME = "Main Workspace" }
+    if (-not $env:TRESTLE_BOOTSTRAP_WORKSPACE_SLUG) { $env:TRESTLE_BOOTSTRAP_WORKSPACE_SLUG = "main" }
 
-go run . bootstrap
-# Exit code 0 on fresh bootstrap or "already initialized"
+    # Bootstrap writes setup messages to stderr. Capture both streams only
+    # in noninteractive mode so prompts still work on a real terminal.
+    $oldPreference = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try { $BootstrapOutput = go run . bootstrap 2>&1; $BootstrapExit = $LASTEXITCODE }
+    finally { $ErrorActionPreference = $oldPreference }
+    $BootstrapOutput | ForEach-Object { Write-Host "$_" }
+    if ($BootstrapExit -ne 0) { throw "Bootstrap failed. Fix the configuration and run again." }
+    $BootstrapCreated = ($BootstrapOutput | Out-String) -match "Bootstrap complete\."
+} else {
+    go run . bootstrap
+    if ($LASTEXITCODE -ne 0) { throw "Bootstrap failed." }
+}
 
 # Launch Server
 Write-Host ""
@@ -426,9 +456,11 @@ Write-Host "  🚀 TRESTLE IS READY AND RUNNING!" -ForegroundColor Green
 Write-Host "==================================================================" -ForegroundColor Cyan
 Write-Host "  Web Application:  http://$BindAddr" -ForegroundColor Cyan
 Write-Host "  Database:         127.0.0.1:$ResolvedPgPort (db: trestle)" -ForegroundColor Cyan
-if (-not $Interactive) {
-    Write-Host "  Default Admin:    username: admin / password: adminpassword123" -ForegroundColor Cyan
+if ($BootstrapCreated -and $GeneratedPassword) {
+    Write-Host "  Initial login:    $env:TRESTLE_BOOTSTRAP_USERNAME / $env:TRESTLE_BOOTSTRAP_PASSWORD" -ForegroundColor Cyan
+    Write-Host "  Keep this one-time setup password somewhere safe." -ForegroundColor Yellow
 }
+if ($GeneratedPassword) { Remove-Item Env:TRESTLE_BOOTSTRAP_PASSWORD }
 Write-Host "==================================================================" -ForegroundColor Cyan
 Write-Host "Press Ctrl+C to stop the application server."
 Write-Host "(To stop the background database container later, run: .\run.ps1 stop)"

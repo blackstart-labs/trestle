@@ -666,11 +666,18 @@ func SetUserAvatar(ctx context.Context, db Querier, userID uuid.UUID, data []byt
 	return err
 }
 
-func GetUserAvatar(ctx context.Context, db Querier, userID uuid.UUID) ([]byte, string, time.Time, error) {
+func GetUserAvatar(ctx context.Context, db Querier, viewerID, userID uuid.UUID) ([]byte, string, time.Time, error) {
 	var data []byte
 	var mime string
 	var updated time.Time
-	err := db.QueryRow(ctx, "SELECT avatar_data, avatar_mime, COALESCE(avatar_updated_at, updated_at) FROM users WHERE id = $1 AND avatar_data IS NOT NULL", userID).
+	err := db.QueryRow(ctx, `SELECT avatar_data, avatar_mime, COALESCE(avatar_updated_at, updated_at)
+		FROM users WHERE id = $1 AND avatar_data IS NOT NULL AND (
+			id = $2 OR EXISTS (
+				SELECT 1 FROM workspace_memberships target
+				JOIN workspace_memberships viewer ON viewer.workspace_id = target.workspace_id
+				WHERE target.user_id = $1 AND viewer.user_id = $2
+			)
+		)`, userID, viewerID).
 		Scan(&data, &mime, &updated)
 	return data, mime, updated, err
 }

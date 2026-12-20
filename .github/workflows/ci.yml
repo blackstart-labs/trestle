@@ -51,6 +51,12 @@ jobs:
       - name: Dependency vulnerability audit
         working-directory: web
         run: npm audit --audit-level=low --omit=dev
+      - name: Development dependency vulnerability audit
+        working-directory: web
+        run: npm audit --audit-level=high
+      - name: Documentation dependency vulnerability audit
+        working-directory: docs-site
+        run: npm audit --audit-level=high --package-lock-only
       - name: Production asset build
         working-directory: web
         run: npm run build

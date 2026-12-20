@@ -17,7 +17,9 @@
   } = $props();
 
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let paused = $state(false);
+  let hovered = $state(false);
+  let focused = $state(false);
+  const paused = $derived(hovered || focused);
 
   function schedule() {
     clearTimeout(timer);
@@ -41,10 +43,13 @@
       role="presentation"
       in:toastIn
       out:toastOut
-      onmouseenter={() => (paused = true)}
-      onmouseleave={() => (paused = false)}
-      onfocusin={() => (paused = true)}
-      onfocusout={() => (paused = false)}
+      onmouseenter={() => (hovered = true)}
+      onmouseleave={() => (hovered = false)}
+      onfocusin={() => (focused = true)}
+      onfocusout={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null))
+          focused = false;
+      }}
     >
       <span class="toast-icon" aria-hidden="true">
         <Icon name="check" size={14} />
@@ -114,6 +119,13 @@
     box-shadow: none;
     color: var(--text-muted);
     border-radius: var(--radius-sm);
+  }
+
+  @media (pointer: coarse) {
+    .toast-close {
+      width: var(--control-height);
+      min-height: var(--control-height);
+    }
   }
 
   .toast-close:hover:not(:disabled) {

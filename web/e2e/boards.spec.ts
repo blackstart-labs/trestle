@@ -8,7 +8,7 @@ async function content(download: Download) {
   for await (const chunk of stream!) chunks.push(Buffer.from(chunk));
   return Buffer.concat(chunks);
 }
-async function setup(page: Page, role = "owner") {
+async function setup(page: Page, role = "owner", kind = "Diagrams") {
   let boards: Board[] = [];
   let fail = false;
   let conflict = false;
@@ -39,7 +39,9 @@ async function setup(page: Page, role = "owner") {
         : json({
             boards: boards.filter(
               (b) =>
-                b.archived === (url.searchParams.get("archived") === "true"),
+                b.archived === (url.searchParams.get("archived") === "true") &&
+                (!url.searchParams.has("kind") ||
+                  b.kind === url.searchParams.get("kind")),
             ),
             has_more: false,
           });
@@ -77,9 +79,9 @@ async function setup(page: Page, role = "owner") {
     return json({});
   });
   await page.goto("/");
-  await page.getByRole("link", { name: "Boards", exact: true }).click();
+  await page.getByRole("link", { name: kind, exact: true }).click();
   await expect(
-    page.getByRole("heading", { name: "Boards", exact: true }),
+    page.getByRole("heading", { name: kind, exact: true }),
   ).toBeVisible();
   return {
     writes,
@@ -106,6 +108,11 @@ async function properties(page: Page) {
     name: "Object properties",
     exact: true,
   });
+  if ((await button.getAttribute("aria-expanded")) !== "true")
+    await button.click();
+}
+async function whiteboardMenu(page: Page) {
+  const button = page.getByRole("button", { name: "Open menu", exact: true });
   if ((await button.getAttribute("aria-expanded")) !== "true")
     await button.click();
 }
@@ -187,7 +194,7 @@ test("diagrams preserve failures, connect shapes, undo, and round-trip complete 
   await page
     .getByRole("button", { name: "Back to boards", exact: true })
     .click();
-  await page.getByLabel("Import board", { exact: true }).setInputFiles({
+  await page.getByLabel("Import diagram", { exact: true }).setInputFiles({
     name: "board.json",
     mimeType: "application/json",
     buffer: portable,
@@ -247,11 +254,10 @@ test("direct manipulation supports resize, multi-select, group, duplicate, keybo
 test("whiteboards support pointer and precision drawing, guarded navigation and conflict recovery", async ({
   page,
 }) => {
-  const api = await setup(page);
+  const api = await setup(page, "owner", "Whiteboards");
   await page
     .getByRole("button", { name: "New whiteboard", exact: true })
     .click();
-  await properties(page);
   await page.getByText("Draw with coordinates", { exact: true }).click();
   await page
     .getByLabel("Stroke points", { exact: true })
@@ -269,6 +275,7 @@ test("whiteboards support pointer and precision drawing, guarded navigation and 
   await page.mouse.move(box.x + 200, box.y + 140, { steps: 8 });
   await page.mouse.up();
   await expect(canvas.locator("polyline")).toHaveCount(2);
+  await whiteboardMenu(page);
   page.once("dialog", (d) => d.dismiss());
   await page
     .getByRole("button", { name: "Back to boards", exact: true })
@@ -276,6 +283,7 @@ test("whiteboards support pointer and precision drawing, guarded navigation and 
   await expect(
     page.getByRole("region", { name: "Whiteboard editor", exact: true }),
   ).toBeVisible();
+  await page.getByRole("button", { name: "Open menu", exact: true }).click();
   await page.keyboard.press("Control+k");
   await page.getByRole("combobox").fill("All projects");
   page.once("dialog", (d) => d.dismiss());
@@ -283,35 +291,84 @@ test("whiteboards support pointer and precision drawing, guarded navigation and 
   await expect(
     page.getByRole("region", { name: "Whiteboard editor", exact: true }),
   ).toBeVisible();
+  await whiteboardMenu(page);
   await page.getByRole("button", { name: "Save board", exact: true }).click();
   await expect(
     page.getByText("All changes saved", { exact: true }),
   ).toBeVisible();
+  expect(api.writes).toHaveLength(1);
+  await whiteboardMenu(page);
   await page.getByLabel("Board title", { exact: true }).fill("My draft");
   api.conflict(true);
+  await whiteboardMenu(page);
   await page.getByRole("button", { name: "Save board", exact: true }).click();
   await expect(page.getByText(/This board changed/)).toBeVisible();
+  await whiteboardMenu(page);
   await expect(page.getByLabel("Board title", { exact: true })).toHaveValue(
     "My draft",
   );
+  await page.getByRole("button", { name: "Open menu", exact: true }).click();
   page.once("dialog", (d) => d.accept());
   await page
     .getByRole("button", { name: "Reload saved board", exact: true })
     .click();
+  await whiteboardMenu(page);
   await expect(page.getByLabel("Board title", { exact: true })).toHaveValue(
     "Untitled whiteboard",
   );
+});
+
+test("whiteboard managers can archive and restore without losing drawings", async ({
+  page,
+}) => {
+  const api = await setup(page, "owner", "Whiteboards");
+  await page
+    .getByRole("button", { name: "New whiteboard", exact: true })
+    .click();
+  await page.getByText("Draw with coordinates", { exact: true }).click();
+  await page
+    .getByLabel("Stroke points", { exact: true })
+    .fill("100,100 200,160");
+  await page
+    .getByRole("button", { name: "Add stroke from points", exact: true })
+    .click();
+  await whiteboardMenu(page);
+  await page.getByRole("button", { name: "Save board", exact: true }).click();
+  await expect(
+    page.getByText("All changes saved", { exact: true }),
+  ).toBeVisible();
+  await whiteboardMenu(page);
+  page.once("dialog", (d) => d.accept());
+  await page
+    .getByRole("button", { name: "Archive whiteboard", exact: true })
+    .click();
+  await whiteboardMenu(page);
+  await expect(page.getByLabel("Board title", { exact: true })).toBeDisabled();
+  page.once("dialog", (d) => d.accept());
+  await page
+    .getByRole("button", { name: "Restore whiteboard", exact: true })
+    .click();
+  await whiteboardMenu(page);
+  await expect(page.getByLabel("Board title", { exact: true })).toBeEnabled();
+  expect(api.writes.map((write) => write.archived)).toEqual([
+    false,
+    true,
+    false,
+  ]);
+  await expect(
+    page.getByRole("application", { name: "Board canvas" }).locator("polyline"),
+  ).toHaveCount(1);
 });
 
 test("guest boards are read-only", async ({ page }) => {
   const api = await setup(page, "guest");
   api.seed({ version: 1, elements: [] });
   await page.getByRole("link", { name: "Projects", exact: true }).click();
-  await page.getByRole("link", { name: "Boards", exact: true }).click();
+  await page.getByRole("link", { name: "Diagrams", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "New diagram", exact: true }),
   ).toHaveCount(0);
-  await page.getByRole("button", { name: "Open board", exact: true }).click();
+  await page.getByRole("button", { name: "Open", exact: true }).click();
   await expect(page.getByLabel("Board title", { exact: true })).toBeDisabled();
   await expect(
     page.getByRole("button", { name: "Add rectangle", exact: true }),
@@ -327,12 +384,12 @@ test("load errors retry and page filters have an empty state", async ({
 }) => {
   const api = await setup(page);
   await expect(
-    page.getByRole("heading", { name: "No boards yet", exact: true }),
+    page.getByRole("heading", { name: "No diagrams yet", exact: true }),
   ).toBeVisible();
   api.seed({ version: 1, elements: [] });
   api.failList(true);
   await page.getByRole("link", { name: "Projects", exact: true }).click();
-  await page.getByRole("link", { name: "Boards", exact: true }).click();
+  await page.getByRole("link", { name: "Diagrams", exact: true }).click();
   await expect(
     page.getByText("Could not load boards. Try again.", { exact: true }),
   ).toBeVisible();
@@ -345,11 +402,11 @@ test("load errors retry and page filters have an empty state", async ({
     .getByLabel("Filter this page", { exact: true })
     .fill("no such board");
   await expect(
-    page.getByRole("heading", { name: "No matching boards", exact: true }),
+    page.getByRole("heading", { name: "No matching diagrams", exact: true }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Clear filter", exact: true }).click();
   await expect(
-    page.getByRole("button", { name: "Open board", exact: true }),
+    page.getByRole("button", { name: "Open", exact: true }),
   ).toBeVisible();
 });
 
@@ -360,7 +417,7 @@ test.describe("touch boards", () => {
     viewport: { width: 390, height: 844 },
   });
   test("draws a freehand stroke by touch", async ({ page }) => {
-    await setup(page);
+    await setup(page, "owner", "Whiteboards");
     await page
       .getByRole("button", { name: "New whiteboard", exact: true })
       .tap();
@@ -388,18 +445,33 @@ test.describe("touch boards", () => {
     ).toBeEnabled();
     await cdp.detach();
   });
-  test("creates and saves shapes by touch", async ({ page }) => {
-    const api = await setup(page);
+  test("draws shapes by touch and saves the drawing", async ({ page }) => {
+    const api = await setup(page, "owner", "Whiteboards");
     await page
       .getByRole("button", { name: "New whiteboard", exact: true })
       .tap();
     await page
-      .getByRole("button", { name: "Shapes and layers", exact: true })
-      .tap();
-    await page
       .getByRole("button", { name: "Add rectangle", exact: true })
       .tap();
-    await page.getByRole("button", { name: "Save board", exact: true }).tap();
+    const canvas = page.getByRole("application", { name: "Board canvas" });
+    const box = (await canvas.boundingBox())!;
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x: box.x + 80, y: box.y + 120 }],
+    });
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [{ x: box.x + 180, y: box.y + 180 }],
+    });
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
+    await expect(canvas.locator("g[data-object]")).toHaveCount(1);
+    await cdp.detach();
+    await whiteboardMenu(page);
+    await page.getByRole("button", { name: "Save board", exact: true }).click();
     await expect(
       page.getByText("All changes saved", { exact: true }),
     ).toBeVisible();
