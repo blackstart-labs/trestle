@@ -110,6 +110,7 @@ Configure Trestle via environment variables:
 | `TRESTLE_MAX_DB_CONNECTIONS` | `5` | Maximum active database connections (range: 1–32). |
 | `TRESTLE_DB_TIMEOUT_MS` | `2000` | Database pool query timeout in milliseconds. |
 | `TRESTLE_DEV_MODE` | `false` | When `true`, relaxes `Secure` cookie flag for loopback HTTP testing only. |
+| `TRESTLE_INTEGRATION_KEY` | *Unset (legacy compatibility)* | Standard base64 of 32 random bytes. Encrypts saved provider credentials. [Enable and rotate safely](docs/operations.md#protect-integration-credentials). |
 | `SESSION_TTL_HOURS` | `336` | Absolute session lifetime in hours (1–8760); the idle limit stays 12 hours. |
 
 ---
@@ -120,6 +121,7 @@ The static binary provides operator CLI commands:
 
 ```bash
 ./trestle migrate        # Apply database schema migrations
+./trestle protectintegrations # Encrypt existing provider credentials or rotate their key
 ./trestle bootstrap      # Run initial admin account setup
 ./trestle adduser        # Provision a new user with a workspace role
 ./trestle resetpassword  # Securely reset a user's password

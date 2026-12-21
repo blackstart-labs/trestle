@@ -23,6 +23,8 @@ import (
 	"github.com/maruf-pfc/trestle/internal/database"
 	"github.com/maruf-pfc/trestle/internal/httpapi"
 	"github.com/maruf-pfc/trestle/internal/identity"
+	"github.com/maruf-pfc/trestle/internal/projects"
+	"github.com/maruf-pfc/trestle/internal/securestore"
 )
 
 // The frontend must be built first: npm ci --prefix web && npm run build --prefix web.
@@ -67,21 +69,22 @@ func run(args []string) error {
 	}
 	loadDotEnv()
 	commands := map[string]func(config.Config) error{
-		"migrate":        runMigrate,
-		"bootstrap":      runBootstrap,
-		"adduser":        runAddUser,
-		"resetpassword":  runResetPassword,
-		"disableuser":    func(c config.Config) error { return runSetDisabled(c, true) },
-		"enableuser":     func(c config.Config) error { return runSetDisabled(c, false) },
-		"grantoperator":  func(c config.Config) error { return runSetInstanceOperator(c, true) },
-		"revokeoperator": func(c config.Config) error { return runSetInstanceOperator(c, false) },
+		"migrate":             runMigrate,
+		"protectintegrations": runProtectIntegrations,
+		"bootstrap":           runBootstrap,
+		"adduser":             runAddUser,
+		"resetpassword":       runResetPassword,
+		"disableuser":         func(c config.Config) error { return runSetDisabled(c, true) },
+		"enableuser":          func(c config.Config) error { return runSetDisabled(c, false) },
+		"grantoperator":       func(c config.Config) error { return runSetInstanceOperator(c, true) },
+		"revokeoperator":      func(c config.Config) error { return runSetInstanceOperator(c, false) },
 	}
 	var cmd func(config.Config) error = runServer
 	switch {
 	case len(args) == 1 && commands[args[0]] != nil:
 		cmd = commands[args[0]]
 	case len(args) != 0:
-		return errors.New("usage: trestle [healthcheck | migrate | bootstrap | adduser | resetpassword | disableuser | enableuser | grantoperator | revokeoperator]")
+		return errors.New("usage: trestle [healthcheck | migrate | protectintegrations | bootstrap | adduser | resetpassword | disableuser | enableuser | grantoperator | revokeoperator]")
 	}
 	cfg, err := config.FromEnv()
 	if err != nil {
@@ -108,6 +111,9 @@ func probeReadiness(url string) error {
 }
 
 func runServer(cfg config.Config) error {
+	if cfg.IntegrationKey == nil {
+		slog.Warn("integration credential encryption is not configured; see the operations guide")
+	}
 	pool := database.Pool(cfg)
 	defer pool.Close()
 	assets, err := fs.Sub(dist, "web/dist")
@@ -156,6 +162,33 @@ func runMigrate(cfg config.Config) error {
 		return errors.New("database migration failed or timed out; verify connectivity, permissions and migration history")
 	}
 	slog.Info("database migrations complete")
+	return nil
+}
+
+// runProtectIntegrations is an offline operator command. Both the primary key
+// and any previous rotation key come from the environment, never command-line
+// arguments, logs or responses.
+func runProtectIntegrations(cfg config.Config) error {
+	if cfg.IntegrationKey == nil {
+		return errors.New("TRESTLE_INTEGRATION_KEY is required to protect integrations")
+	}
+	var previous *securestore.Key
+	if raw := os.Getenv("TRESTLE_INTEGRATION_PREVIOUS_KEY"); raw != "" {
+		var err error
+		previous, err = securestore.Parse(raw)
+		if err != nil {
+			return errors.New("TRESTLE_INTEGRATION_PREVIOUS_KEY must be standard base64 encoding of 32 bytes")
+		}
+	}
+	pool := database.Pool(cfg)
+	defer pool.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	count, err := projects.ProtectIntegrationCredentials(ctx, pool, cfg.IntegrationKey, previous)
+	if err != nil {
+		return errors.New("integration protection failed: " + err.Error())
+	}
+	slog.Info("integration credentials protected", "updated", count)
 	return nil
 }
 

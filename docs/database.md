@@ -34,7 +34,8 @@ migrations/
 ├── 202611080007_project_milestones.sql
 ├── 202611080008_project_avatar.sql
 ├── 202611080009_default_six_statuses.sql
-├── 202611080010_milestone_color_dates.sql
+├── ... (subsequent forward migrations)
+├── 202612210020_integration_encryption.sql
 └── embed.go
 ```
 
@@ -85,7 +86,7 @@ users
 | `task_labels` | `(task_id, label_id)` | `task_id` (FK), `label_id` (FK) | Association of labels to tasks. |
 | `task_comments` | `id` (UUID) | `task_id` (FK), `created_at` | Task discussion thread. |
 | `task_activity` | `id` (UUID) | `task_id` (FK), `created_at` | Audit log of property changes and task lifecycle events. |
-| `project_integrations` | `(project_id, provider)` | `project_id` (FK), `provider` (`telegram`, `slack`, `discord`) | Webhook delivery configuration; credentials are write-only in the API but plaintext in PostgreSQL. |
+| `project_integrations` | `(project_id, provider)` | `project_id` (FK), `provider` (`telegram`, `slack`, `discord`) | Webhook delivery configuration; credentials are write-only in the API and AES-256-GCM encrypted when configured (legacy rows remain plaintext until migrated). |
 
 ---
 

@@ -1,6 +1,8 @@
 package config
 
 import (
+	"bytes"
+	"encoding/base64"
 	"fmt"
 	"strconv"
 	"strings"
@@ -94,6 +96,28 @@ func TestConfigurationAcceptsExplicitIPv6AndBoundaryValues(t *testing.T) {
 		}
 		if got := strconv.FormatInt(cfg.DBTimeout.Milliseconds(), 10); got != c.timeout {
 			t.Errorf("timeout %s, want %s", got, c.timeout)
+		}
+	}
+}
+
+func TestIntegrationKeyConfiguration(t *testing.T) {
+	values := map[string]string{"DATABASE_URL": "postgres://user:pass@localhost/db"}
+	cfg, err := FromPairs(values)
+	if err != nil || cfg.IntegrationKey != nil {
+		t.Fatal("legacy configuration should remain valid")
+	}
+	values["TRESTLE_INTEGRATION_KEY"] = "invalid-private-key"
+	if _, err := FromPairs(values); err == nil || strings.Contains(err.Error(), "invalid-private-key") {
+		t.Fatal("invalid integration key not rejected or exposed")
+	}
+	values["TRESTLE_INTEGRATION_KEY"] = base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{1}, 32))
+	cfg, err = FromPairs(values)
+	if err != nil || cfg.IntegrationKey == nil {
+		t.Fatal("valid integration key not configured")
+	}
+	for _, format := range []string{"%v", "%+v", "%#v"} {
+		if s := fmt.Sprintf(format, cfg); strings.Contains(s, values["TRESTLE_INTEGRATION_KEY"]) {
+			t.Fatal("configuration exposed integration key")
 		}
 	}
 }
