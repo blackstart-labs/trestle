@@ -37,13 +37,13 @@
               },
               "featureList": [
                 "Interactive Kanban Boards",
-                "Milestone Roadmaps & Gantt Timelines",
+                "Milestones and Project Planning",
                 "Live Persistent Task Time Tracking",
                 "Isolated Multi-Tenant Workspaces",
                 "Telegram Bot Topic-Aware Notifications",
                 "Slack and Discord Webhook Alerts",
-                "Full JSON Project & Workspace Data Export",
-                "Zero Third-Party Dependency Single Binary"
+                "JSON Project & Workspace Data Export",
+                "Self-hosted Go binary with PostgreSQL"
               ]
             }
           ]
@@ -111,7 +111,7 @@
   <meta property="og:title" content={seo.title} />
   <meta property="og:description" content={seo.description} />
   <meta property="og:site_name" content="Trestle Documentation" />
-  <meta property="og:image" content="https://tresstle.vercel.app/assets/docs.webp" />
+  <meta property="og:image" content="https://tresstle.vercel.app/assets/product/board-dark.webp" />
   <meta property="og:image:alt" content="Trestle Documentation Preview" />
   <meta property="og:locale" content="en_US" />
 
@@ -120,7 +120,7 @@
   <meta name="twitter:url" content={seo.canonical} />
   <meta name="twitter:title" content={seo.title} />
   <meta name="twitter:description" content={seo.description} />
-  <meta name="twitter:image" content="https://tresstle.vercel.app/assets/docs.webp" />
+  <meta name="twitter:image" content="https://tresstle.vercel.app/assets/product/board-dark.webp" />
 
   <!-- Schema.org JSON-LD Structured Data -->
   {@html `<script type="application/ld+json">${jsonLd}</script>`}

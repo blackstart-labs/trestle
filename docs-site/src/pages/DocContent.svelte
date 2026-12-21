@@ -9,9 +9,10 @@
 
   interface Props {
     sectionId: string;
+    theme: "light" | "dark";
   }
 
-  let { sectionId }: Props = $props();
+  let { sectionId, theme }: Props = $props();
 </script>
 
 <div class="prose">
@@ -34,7 +35,10 @@
 
     <h2>Interface Overview</h2>
     <div class="screenshot-container">
-      <img src="/assets/demo.png" alt="Trestle Application Interface Overview" class="app-screenshot-preview" />
+      <picture>
+        <source media="(max-width: 640px)" srcset={"/assets/product/dashboard-" + theme + "-mobile.webp"} />
+        <img src={"/assets/product/dashboard-" + theme + ".webp"} alt="Trestle dashboard with an example workspace" class="app-screenshot-preview" loading="lazy" />
+      </picture>
     </div>
     <p>The application interface consists of three primary zones:</p>
     <ul>
@@ -79,7 +83,7 @@
     <p>Everything in Trestle belongs to a workspace:</p>
     <ul>
       <li>Projects, tasks, subtasks, and comments are fully partitioned.</li>
-      <li>Custom workflow statuses and category mappings are configured per workspace.</li>
+      <li>Custom workflow statuses and category mappings are configured per Project within the Workspace.</li>
       <li>Team memberships and roles are scoped exclusively to each workspace.</li>
     </ul>
 
@@ -95,8 +99,8 @@
     <p>Workspace Owners and Admins can access workspace configuration by clicking <strong>Settings</strong> in the sidebar:</p>
     <ul>
       <li><strong>General:</strong> Update workspace display name and identity hue.</li>
-      <li><strong>Members:</strong> Invite team members, change roles, and revoke access.</li>
-      <li><strong>Workflow:</strong> Manage status categories and project pipelines.</li>
+      <li><strong>Members:</strong> Add existing user accounts, change roles, and revoke access from the Members view.</li>
+      <li><strong>Workflow:</strong> Manage statuses from the Project toolbar.</li>
     </ul>
 
   {:else if sectionId === "members-roles"}
@@ -115,12 +119,12 @@
       <tbody>
         <tr>
           <td><strong>Owner</strong></td>
-          <td>Full workspace control, member management, workspace deletion, and ownership transfer.</td>
+          <td>Manage Workspace settings and members, and transfer ownership.</td>
           <td>Workspace creators, founders, lead operators.</td>
         </tr>
         <tr>
           <td><strong>Admin</strong></td>
-          <td>Create/edit projects, manage custom workflow statuses, invite members, and update settings.</td>
+          <td>Create/edit Projects, manage workflow statuses, add existing users, and update settings.</td>
           <td>Project managers, team leads.</td>
         </tr>
         <tr>
@@ -130,26 +134,27 @@
         </tr>
         <tr>
           <td><strong>Guest</strong></td>
-          <td>Read-only viewing of assigned projects and public tasks. Cannot change project settings.</td>
+          <td>Read-only access to Workspace content. Project-level private visibility and public sharing are not implemented.</td>
           <td>Clients, external contractors, stakeholders.</td>
         </tr>
       </tbody>
     </table>
 
-    <h2>Inviting Team Members</h2>
+    <h2>Adding Team Members</h2>
     <ol>
-      <li>Navigate to <strong>Settings → Members</strong> in the sidebar.</li>
-      <li>Click <strong>Invite Member</strong>.</li>
-      <li>Enter the user's username or email address and select their assigned role (<em>Member</em>, <em>Admin</em>, or <em>Guest</em>).</li>
-      <li>The member will immediately see the workspace upon their next sign-in.</li>
+      <li>Ask the instance operator to provision the user with <code>trestle adduser</code> if they do not have an account.</li>
+      <li>Open <strong>Members</strong> in the Workspace navigation as an Owner or Admin.</li>
+      <li>In <strong>Add a member</strong>, enter the existing username and select a role.</li>
+      <li>Click <strong>Add to workspace</strong>. The user can then access the Workspace.</li>
     </ol>
+    <p>Invitation links and email invitations are not implemented. Do not add users who should not be able to read Workspace content.</p>
 
     <h2>Ownership Transfer</h2>
     <p>A workspace has exactly one Owner. To transfer ownership:</p>
     <ul>
-      <li>Navigate to <strong>Settings → Members</strong> as the current Owner.</li>
-      <li>Select an Admin member and choose <strong>Transfer Ownership</strong>.</li>
-      <li>Confirm the prompt. This action is atomic — your role will automatically transition to Admin.</li>
+      <li>Open <strong>Members</strong> as the current Owner.</li>
+      <li>Choose <strong>Transfer ownership</strong> and select the new owner.</li>
+      <li>Confirm your password. Ownership is transferred atomically and your role becomes Admin.</li>
     </ul>
 
   {:else if sectionId === "projects"}
@@ -169,15 +174,18 @@
     </ul>
 
     <h2>Archiving Projects</h2>
-    <p>When an initiative wraps up, archive the project rather than deleting it. Archiving preserves all task history, comments, and audit trails while hiding the project from daily sidebar lists.</p>
+    <p>When an initiative wraps up, archive the project rather than deleting it. Archiving preserves task history, comments, and audit trails. Owners and Admins can find it in the Archived Projects list and restore it.</p>
 
   {:else if sectionId === "project-dashboard"}
     <h1>Dashboard & Progress Rails</h1>
-    <p class="lead">Every project features a dedicated dashboard providing honest, real-time summaries of work velocity and deadlines.</p>
+    <p class="lead">The Workspace dashboard shows assigned work, projects and deadlines. Each Project has a progress rail computed from its tasks.</p>
 
     <h2>The Continuous Progress Rail</h2>
     <div class="screenshot-container">
-      <img src="/assets/demo.png" alt="Trestle Project Dashboard and Progress Rail" class="app-screenshot-preview" />
+      <picture>
+        <source media="(max-width: 640px)" srcset={"/assets/product/board-" + theme + "-mobile.webp"} />
+        <img src={"/assets/product/board-" + theme + ".webp"} alt="Trestle project board with its progress rail and workflow columns" class="app-screenshot-preview" loading="lazy" />
+      </picture>
     </div>
     <p>The Progress Rail spans every status category in a single visual bar at the top of the project. It provides an immediate visual breakdown of where work stands:</p>
     <ul>
@@ -231,19 +239,25 @@
     <p class="lead">Switch effortlessly between high-density tabular lists and visual Kanban boards depending on how you prefer to work.</p>
 
     <h2>List View</h2>
-    <p>The List View is designed for high-efficiency daily scanning and bulk organization:</p>
+    <div class="screenshot-container">
+      <picture>
+        <source media="(max-width: 640px)" srcset={"/assets/product/list-" + theme + "-mobile.webp"} />
+        <img src={"/assets/product/list-" + theme + ".webp"} alt="Example task list with status, priorities, due dates and assignees" class="app-screenshot-preview" loading="lazy" />
+      </picture>
+    </div>
+    <p>The List View is designed for daily scanning and task organization:</p>
     <ul>
       <li><strong>Inline Property Changes:</strong> Click any status chip, priority badge, or due date directly on the row to change it immediately — no modal required.</li>
-      <li><strong>Full Keyboard Navigation:</strong> Use arrow keys (<code>↑</code> / <code>↓</code>) to move between tasks, and <code>Enter</code> to open the detail drawer.</li>
-      <li><strong>Sorting & Grouping:</strong> Group tasks by Status Category, Priority, or Assignee with a single click.</li>
+      <li><strong>Keyboard access:</strong> Use Tab to reach task and property controls, and Enter or Space to activate them.</li>
+      <li><strong>Filtering:</strong> Narrow the list using the status and assignee controls.</li>
     </ul>
 
     <h2>Kanban Board View</h2>
     <p>The Board View visualizes your workflow columns grouped across categories:</p>
     <ul>
       <li><strong>Drag and Drop:</strong> Drag task cards smoothly between columns to update status.</li>
-      <li><strong>Keyboard Moves:</strong> Focus any card and press <code>Alt + ←</code> or <code>Alt + →</code> to advance work without a mouse.</li>
-      <li><strong>Quick Add Slots:</strong> Click <strong>+ Add Task</strong> at the bottom of any column to create tasks directly in that workflow stage.</li>
+      <li><strong>Keyboard and touch:</strong> Use the status control on a card to move a task without dragging.</li>
+      <li><strong>Quick Add Slots:</strong> Use the add control in the column header to create tasks directly in that workflow stage.</li>
       <li><strong>Large Project Sync:</strong> When a project has more than 100 tasks, Board view loads up to 100 tasks per status column in parallel so every column stays in sync with the top progress rail and column counts.</li>
     </ul>
 
@@ -296,7 +310,7 @@
     <h2>The Slide-Out Drawer</h2>
     <p>Clicking any task opens the side drawer from the right edge:</p>
     <ul>
-      <li><strong>Inline Editing:</strong> Title, description, status, priority, and due dates save automatically as you make changes.</li>
+      <li><strong>Editing:</strong> Status, priority and due dates save on change. Title and description are saved explicitly, and unsaved text is retained until saved or discarded.</li>
       <li><strong>Context Preservation:</strong> The underlying list or board remains visible and responsive behind the drawer.</li>
       <li><strong>Quick Close:</strong> Press <code>Esc</code> or click outside to dismiss the drawer.</li>
     </ul>
@@ -477,7 +491,7 @@
     <p>Maintain complete ownership of your visual artifacts with standard formats:</p>
     <ul>
       <li><strong>Export Formats:</strong> Export drawings as standalone vector <code>.svg</code>, high-resolution <code>.png</code>, or full JSON/XML source.</li>
-      <li><strong>Import Support:</strong> Import standard diagram XML or whiteboard JSON files directly into your workspace with automatic <code>4000×4000</code> canvas bounds clamping and inert plain-text label sanitization.</li>
+      <li><strong>Import Support:</strong> Import compatible Trestle diagram XML or whiteboard JSON into a new unsaved board with automatic <code>4000×4000</code> canvas bounds clamping and inert plain-text label sanitization.</li>
       <li><strong>Permanent Deletion:</strong> Workspace <strong>Owners</strong> and <strong>Admins</strong> can archive or permanently delete drawings with audit logging and modal confirmations.</li>
     </ul>
 
@@ -501,10 +515,11 @@
       <li>The right-hand inspector automatically indexes incoming references under <strong>Backlinks</strong>.</li>
     </ul>
 
-    <h2>Revisions, Graph & Safe Deletion</h2>
+    <h2>Revisions, Graph & Recovery</h2>
     <ul>
       <li><strong>Immutable Revisions:</strong> Every save creates a restorable snapshot in the revision history modal.</li>
       <li><strong>Knowledge Graph:</strong> View an interactive SVG network visualization of your workspace’s document connections.</li>
+      <li><strong>Archive and restore:</strong> Owners and Admins can recover archived documents from the Archived view.</li>
       <li><strong>Sub-Tree Safe Deletion:</strong> Workspace <strong>Owners</strong> and <strong>Admins</strong> can permanently delete documents; child notes are automatically re-parented to the deleted note’s parent so no sub-tree is orphaned.</li>
     </ul>
 

@@ -29,7 +29,7 @@
 
     {#if onnavigateHome}
       <button class="showcase-return-btn" onclick={onnavigateHome}>
-        ← Home Showcase
+        ← Home
       </button>
     {/if}
   </div>

@@ -20,6 +20,7 @@
   --text-muted: light-dark(oklch(0.56 0.015 var(--brand-hue)), oklch(0.54 0.01 var(--brand-hue)));
 
   --accent: light-dark(oklch(0.55 var(--brand-chroma) var(--brand-hue)), oklch(0.78 calc(var(--brand-chroma) * 0.95) var(--brand-hue)));
+  --on-accent: light-dark(oklch(0.99 0 0), oklch(0.14 0.02 var(--brand-hue)));
   --accent-soft: light-dark(oklch(0.92 calc(var(--brand-chroma) * 0.3) var(--brand-hue)), oklch(0.24 calc(var(--brand-chroma) * 0.5) var(--brand-hue)));
 
   --success: light-dark(oklch(0.55 0.16 142), oklch(0.78 0.14 142));

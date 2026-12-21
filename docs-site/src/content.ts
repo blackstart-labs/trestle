@@ -12,10 +12,9 @@ export interface DocSection {
 export const SECTIONS: DocSection[] = [
   {
     id: "home",
-    title: "Home Showcase",
+    title: "Home",
     category: "Getting Started",
-    badge: "Showcase",
-    summary: "Visual product showcase and overview inspired by the Trestle design language.",
+    summary: "Explore the Trestle workspace and find guides for working with your team or running your own instance.",
     metaTitle: "Trestle — Self-Hosted Workspace for Projects, Tasks & Knowledge",
     metaDescription: "Open-source, privacy-first team workspace combining Kanban boards, live task time tracking, milestone roadmaps, and chat integrations without SaaS complexity.",
     keywords: [
@@ -101,14 +100,14 @@ export const SECTIONS: DocSection[] = [
     badge: "Roles",
     summary: "Managing team members, permission tiers (Owner, Admin, Member, Guest), and ownership transfer.",
     metaTitle: "Team Members, Permission Tiers & Role Access | Trestle Documentation",
-    metaDescription: "Detailed guide to Trestle's role-based access control (RBAC). Configure Owner, Admin, Member, and Guest permission tiers and manage team invitations.",
+    metaDescription: "Detailed guide to Trestle's role-based access control (RBAC). Configure Owner, Admin, Member, and Guest permission tiers and add existing instance users.",
     keywords: [
       "workspace members",
       "role based access control",
       "rbac",
       "permission tiers",
       "workspace owner",
-      "team invites",
+      "add existing users",
       "ownership transfer"
     ]
   },

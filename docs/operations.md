@@ -2,6 +2,12 @@
 
 ## Install with Docker Compose
 
+Check the [official releases](https://github.com/blackstart-labs/trestle/releases)
+before using the hosted installer. It requires an official release with the
+installer, deployment bundle, checksum, and image-index digest. The fork's
+source/binary release does not publish an official container image. If a bundle
+is unavailable, use [source deployment](#build-and-operate-from-source).
+
 From a terminal on Linux with Docker Engine and Docker Compose installed:
 
 ```bash

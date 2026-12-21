@@ -23,7 +23,7 @@
         class="nav-link home-showcase-btn {activeId === 'home' ? 'active' : ''}"
         onclick={() => handleSelect('home')}
       >
-        <span class="link-label">✨ Home Showcase</span>
+        <span class="link-label">Home</span>
       </button>
     </div>
 

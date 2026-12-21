@@ -6,7 +6,7 @@ The interactive web documentation project and user manual for [Trestle](https://
 
 <p align="center">
   <a href="https://tresstle.vercel.app" target="_blank" rel="noopener noreferrer">
-    <img src="../assets/docs.webp" alt="Trestle Documentation Portal Preview" width="100%" />
+    <img src="public/assets/product/board-dark.webp" alt="Trestle project board with an example workspace" width="100%" />
   </a>
 </p>
 
@@ -14,8 +14,9 @@ The interactive web documentation project and user manual for [Trestle](https://
 
 * **Framework:** [Svelte 5](https://svelte.dev) (Runes) + [TypeScript](https://www.typescriptlang.org/)
 * **Build Tool:** [Vite 8](https://vitejs.dev)
-* **Styling:** OKLCH Design Tokens, Apple-fluid motion, Mona Sans typeface
+* **Styling:** OKLCH design tokens and Mona Sans typeface
 * **Features:**
+  * Switchable, actual application screenshots for desktop and phone (example workspace)
   * Instant client-side search (`Ctrl+K` / `Cmd+K`)
   * Dynamic dark/light mode toggle
   * Code blocks with one-click copy to clipboard
@@ -49,3 +50,16 @@ To preview the production build locally:
 npm run preview --prefix docs-site
 ```
 
+
+## Testing
+
+After building the documentation, run the browser regressions from the application
+workspace:
+
+```bash
+cd web
+npm run test:e2e:docs
+```
+
+The suite checks guide links, search and clipboard actions, responsive product
+previews, and accessibility in both themes.
