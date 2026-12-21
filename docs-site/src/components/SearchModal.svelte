@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { SECTIONS, type DocSection } from "../content";
+  import { tick } from "svelte";
+  import { SECTIONS } from "../content";
 
   interface Props {
     open: boolean;
@@ -10,6 +11,20 @@
   let { open = $bindable(), onselect, onclose }: Props = $props();
   let query = $state("");
   let selectedIndex = $state(0);
+  let searchInput: HTMLInputElement;
+  let returnFocus: HTMLElement | null = null;
+
+  $effect(() => {
+    if (open) {
+      returnFocus = document.activeElement as HTMLElement;
+      query = "";
+      selectedIndex = 0;
+      void tick().then(() => searchInput?.focus());
+    } else if (returnFocus?.isConnected) {
+      returnFocus.focus();
+      returnFocus = null;
+    }
+  });
 
   let filtered = $derived(
     query.trim() === ""
@@ -17,7 +32,8 @@
       : SECTIONS.filter(s =>
           s.title.toLowerCase().includes(query.toLowerCase()) ||
           s.category.toLowerCase().includes(query.toLowerCase()) ||
-          s.summary.toLowerCase().includes(query.toLowerCase())
+          s.summary.toLowerCase().includes(query.toLowerCase()) ||
+          s.keywords.some(keyword => keyword.toLowerCase().includes(query.toLowerCase()))
         )
   );
 
@@ -54,7 +70,10 @@
         <input
           type="text"
           placeholder="Search documentation, guides, API..."
+          bind:this={searchInput}
+          aria-label="Search documentation"
           bind:value={query}
+          oninput={() => (selectedIndex = 0)}
         />
         <kbd class="esc-kbd">ESC</kbd>
       </div>
@@ -148,6 +167,8 @@
   }
   .result-head {
     display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
     justify-content: space-between;
     align-items: center;
     margin-bottom: 0.25rem;

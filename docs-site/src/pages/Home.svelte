@@ -14,7 +14,7 @@
   const slides = [
     {
       title: "Focus on What Matters Today",
-      desc: "Track your most important tasks as they are intelligently prioritized and scheduled.",
+      desc: "Track your most important tasks with priorities, due dates and clear progress.",
       tag: "TASK WORKFLOWS"
     },
     {
@@ -34,7 +34,7 @@
     },
     {
       title: "Full Data Ownership",
-      desc: "PostgreSQL 18 data storage, argon2id encryption, strict same-origin CSP, and AGPL v3 license.",
+      desc: "PostgreSQL 18, Argon2id password hashing, optional credential encryption, and the AGPL v3 license.",
       tag: "PRIVACY FIRST"
     }
   ];
@@ -152,7 +152,7 @@
         <button class="nav-link" onclick={() => onnavigate("tasks-overview")}>Workflows</button>
         <button class="nav-link" onclick={() => onnavigate("project-dashboard")}>Dashboard</button>
         <button class="nav-link" onclick={() => onnavigate("self-hosting")}>Self-Hosting</button>
-        <button class="nav-link" onclick={() => onnavigate("getting-started")}>Docs</button>
+        <button class="nav-link" onclick={() => onnavigate("release-notes")}>What’s new</button>
       </nav>
 
       <div class="nav-actions">

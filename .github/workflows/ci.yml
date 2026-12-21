@@ -203,6 +203,12 @@ jobs:
       - name: Install Playwright Chromium
         working-directory: web
         run: npx playwright install --with-deps chromium
+      - name: Build documentation site
+        working-directory: docs-site
+        run: npm ci --ignore-scripts && npm run build
+      - name: Documentation browser smoke tests
+        working-directory: web
+        run: npm run test:e2e:docs
       - name: Browser smoke tests against Go server
         working-directory: web
         run: npm run test:e2e

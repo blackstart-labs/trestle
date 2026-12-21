@@ -1,0 +1,23 @@
+# Changelog
+
+## v0.3.0
+
+### Added
+- Native, non-root Linux/macOS hosting with private PostgreSQL, generated credentials, a setup/start script, and an experimental Android ARM64 Termux path.
+- Verified custom-format PostgreSQL backup and isolated transactional restore.
+- Optional AES-256-GCM encryption for stored chat integration credentials, with migration and offline protection/key rotation.
+- Documentation pages for release changes, secure integration setup, native installation, and recovery.
+
+### Fixed
+- Concurrent manual integration tests now claim their cooldown in PostgreSQL; stale Telegram topic deliveries cannot overwrite newer configuration.
+- Mobile navigation, knowledge graph, avatar upload controls, date pickers, and floating menus fit narrow viewports and enlarged text.
+- Selected document titles and backlink controls use high-contrast text; keyboard skip links preserve the active route.
+- Additional real-data browser reflow coverage and documentation navigation/search tests.
+
+### Upgrade notes
+- Verify a complete PostgreSQL backup and retain the previous release/image digest before migration.
+- New native deployments generate an integration encryption key. Existing deployments must explicitly configure a key and run `trestle protectintegrations` offline. Retain previous keys for matching backups.
+- Native Linux setup/recovery was tested; macOS, Windows and physical Android/iOS testing remains pending. Termux is experimental. JSON/CSV workspace import and in-app full restore are not available.
+- An official container release requires the existing CI, digest verification, native tests and production-release approval. Do not assume a versioned Docker image or hosted installer is available until published.
+
+See [native hosting](docs/native-hosting.md), [operations](docs/operations.md) and [the documentation site](https://tresstle.vercel.app/#release-notes).
