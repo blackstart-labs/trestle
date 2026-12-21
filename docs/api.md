@@ -163,10 +163,12 @@ Workspace exports include archived Projects. A failed read returns an error inst
 
 | Method | Endpoint | Description |
 | --- | --- | --- |
-| `GET` | `/api/v1/projects/{id}/integrations` | List configured integration providers (`telegram`, `slack`, `discord`). |
-| `PUT` | `/api/v1/projects/{id}/integrations/{provider}` | Configure webhook URL or bot credentials (write-only storage). |
-| `DELETE` | `/api/v1/projects/{id}/integrations/{provider}` | Disconnect and purge integration credentials. |
-| `POST` | `/api/v1/projects/{id}/integrations/{provider}/test` | Trigger a test notification to verify connectivity. |
+| `GET` | `/api/v1/workspaces/{workspace_id}/projects/{project_id}/integrations` | List configured integration providers (`telegram`, `slack`, `discord`). |
+| `PUT` | `/api/v1/workspaces/{workspace_id}/projects/{project_id}/integrations/{provider}` | Configure webhook URL or bot credentials (write-only storage). |
+| `DELETE` | `/api/v1/workspaces/{workspace_id}/projects/{project_id}/integrations/{provider}` | Disconnect and purge integration credentials. |
+| `POST` | `/api/v1/workspaces/{workspace_id}/projects/{project_id}/integrations/{provider}/test` | Trigger a test notification to verify connectivity. |
+
+Credential values and ciphertext are excluded from integration responses. New saves use the instance encryption key when configured. An attempt to replace an encrypted credential without the key returns `409`. A credential that cannot be decrypted produces a sanitized delivery failure (`502` for a test). Manual tests reserve a per-configuration cooldown before delivery, including across server processes; a concurrent or recently attempted test receives `429` with `Retry-After: 5`. Saving a changed configuration resets its delivery status.
 
 ### 2.8 System & Probes
 

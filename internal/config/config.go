@@ -11,6 +11,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/maruf-pfc/trestle/internal/securestore"
 )
 
 // Argon2id parameter defaults (benchmarked on reference host 2026-11-01).
@@ -34,6 +36,8 @@ type Config struct {
 	Argon2MCost       uint32
 	Argon2TCost       uint32
 	Argon2Parallelism uint32
+	// IntegrationKey is optional for legacy installations; encrypted rows require it.
+	IntegrationKey *securestore.Key
 }
 
 // String redacts the database settings.
@@ -51,6 +55,7 @@ var keys = []string{
 	"TRESTLE_ARGON2_M_COST",
 	"TRESTLE_ARGON2_T_COST",
 	"TRESTLE_ARGON2_PARALLELISM",
+	"TRESTLE_INTEGRATION_KEY",
 }
 
 func FromEnv() (Config, error) {
@@ -127,7 +132,16 @@ func FromPairs(values map[string]string) (Config, error) {
 		return Config{}, err
 	}
 
+	var integrationKey *securestore.Key
+	if raw := values["TRESTLE_INTEGRATION_KEY"]; raw != "" {
+		integrationKey, err = securestore.Parse(raw)
+		if err != nil {
+			return Config{}, errors.New("TRESTLE_INTEGRATION_KEY must be standard base64 encoding of 32 bytes")
+		}
+	}
+
 	return Config{
+		IntegrationKey:    integrationKey,
 		BindAddr:          bindAddr,
 		MaxDBConnections:  maxConns,
 		DBTimeout:         time.Duration(timeoutMS) * time.Millisecond,

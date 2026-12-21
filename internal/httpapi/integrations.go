@@ -71,9 +71,19 @@ func (s *Server) saveIntegration(w http.ResponseWriter, r *http.Request, session
 		badRequest(w, err.Error())
 		return
 	}
+	if s.Config.IntegrationKey != nil {
+		encrypted, err := s.Config.IntegrationKey.Seal(i.Secret, projects.IntegrationCredentialAAD(ids[0], ids[1], i.Provider))
+		if err != nil {
+			internal(w, "failed to protect integration credential", errors.New("credential encryption failed"))
+			return
+		}
+		i.Secret = encrypted
+	}
 	if err := projects.SaveIntegration(r.Context(), s.Pool, ids[0], ids[1], i); err != nil {
 		if errors.Is(err, projects.ErrNotFound) {
 			notFound(w)
+		} else if errors.Is(err, projects.ErrIntegrationProtected) {
+			conflict(w, "This integration is encrypted. Ask the instance operator to restore its encryption key before changing it.")
 		} else {
 			internal(w, "failed to save integration", errors.New("integration storage failed"))
 		}
@@ -116,11 +126,17 @@ func (s *Server) testIntegration(w http.ResponseWriter, r *http.Request, session
 		if i.Provider != r.PathValue("provider") {
 			continue
 		}
-		if i.LastAttemptAt != nil && time.Since(*i.LastAttemptAt) < 5*time.Second {
+		claimed, err := projects.ClaimIntegrationTest(r.Context(), s.Pool, ids[0], ids[1], i)
+		if err != nil {
+			internal(w, "failed to reserve integration test", errors.New("integration test reservation failed"))
+			return
+		}
+		if !claimed {
+			w.Header().Set("Retry-After", "5")
 			writeError(w, http.StatusTooManyRequests, "rate_limited", "Wait five seconds before sending another test")
 			return
 		}
-		err = integrations.SendWithTopic(r.Context(), i.Provider, i.Secret, i.ChatID, i.TopicID, "Trestle test notification for "+p.Name+" ("+p.Key+").")
+		err = s.deliverIntegration(r.Context(), ids[0], ids[1], i, "Trestle test notification for "+p.Name+" ("+p.Key+").")
 		message := ""
 		if err != nil {
 			message = err.Error()
@@ -289,6 +305,16 @@ func notificationText(source string) string {
 	return strings.TrimSpace(out.String())
 }
 
+// Decrypt only at delivery time. Keep the stored ciphertext on item so the
+// attempt update compares the exact configuration that was used.
+func (s *Server) deliverIntegration(ctx context.Context, ws, project uuid.UUID, item projects.Integration, text string) error {
+	secret, err := s.Config.IntegrationKey.Open(item.Secret, projects.IntegrationCredentialAAD(ws, project, item.Provider))
+	if err != nil {
+		return errors.New("Stored integration credential is unavailable. Ask the instance operator to verify the encryption key.")
+	}
+	return integrations.SendWithTopic(ctx, item.Provider, secret, item.ChatID, item.TopicID, text)
+}
+
 // shortcut: best-effort delivery has no queue or retry; add an outbox when guaranteed delivery is required.
 func (s *Server) notifyTask(r *http.Request, ws, project uuid.UUID, action string, t projects.Task) {
 	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
@@ -315,7 +341,7 @@ func (s *Server) notifyTask(r *http.Request, ws, project uuid.UUID, action strin
 			defer wg.Done()
 			msgText := formatTaskNotification(item.Provider, p, t, action, taskURL)
 			message := ""
-			if err := integrations.SendWithTopic(ctx, item.Provider, item.Secret, item.ChatID, item.TopicID, msgText); err != nil {
+			if err := s.deliverIntegration(ctx, ws, project, item, msgText); err != nil {
 				message = err.Error()
 			}
 			recordCtx, done := context.WithTimeout(context.WithoutCancel(r.Context()), time.Second)
