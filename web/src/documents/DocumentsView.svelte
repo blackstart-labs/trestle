@@ -1255,7 +1255,7 @@
 
   .tree-row.selected {
     background: var(--accent-soft);
-    color: var(--accent);
+    color: var(--text);
     font-weight: 580;
   }
 
@@ -1656,7 +1656,7 @@
     border-radius: var(--radius-sm);
     border: 1px solid var(--line);
     background: var(--surface-raised);
-    color: var(--text-secondary);
+    color: var(--text);
     font-size: var(--text-xs);
     cursor: pointer;
     text-align: left;
@@ -1664,7 +1664,6 @@
 
   .subnote-link:hover,
   .backlink-card:hover {
-    color: var(--accent);
     border-color: var(--accent);
   }
 

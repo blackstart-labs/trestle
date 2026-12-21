@@ -679,6 +679,19 @@
       void indicator.offsetWidth;
       indicator.style.transition = "";
     }
+    // Keep the current destination in the horizontal phone nav when routing,
+    // changing the viewport or selecting an item through the command palette.
+    // Scroll only the strip so the page's vertical position is not disturbed.
+    const strip = navEl.closest<HTMLElement>(".sidebar");
+    if (strip && window.matchMedia?.("(max-width: 60rem)").matches) {
+      const bounds = strip.getBoundingClientRect();
+      const item = current.getBoundingClientRect();
+      const inset = 4;
+      if (item.left < bounds.left + inset)
+        strip.scrollLeft += item.left - bounds.left - inset;
+      else if (item.right > bounds.right - inset)
+        strip.scrollLeft += item.right - bounds.right + inset;
+    }
   }
 
   $effect(() => {
@@ -694,6 +707,8 @@
     if (typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(() => placeIndicator(false));
     ro.observe(navEl);
+    const strip = navEl.closest(".sidebar");
+    if (strip) ro.observe(strip);
     return () => ro.disconnect();
   });
 
@@ -758,7 +773,15 @@
 
 <svelte:window onkeydown={handleGlobalKeydown} />
 
-<a class="skip-link" href="#main">Skip to content</a>
+<a
+  class="skip-link"
+  href="#main"
+  onclick={(event) => {
+    // Keep the current hash route; changing it to #main would open Overview.
+    event.preventDefault();
+    document.getElementById("main")?.focus();
+  }}>Skip to content</a
+>
 <div class="shell" class:board-focus={boardEditing}>
   <aside class="sidebar">
     <div class="sidebar-brand">
@@ -1752,6 +1775,7 @@
     padding: var(--space-8) var(--gutter) var(--space-12);
     padding-left: max(var(--gutter), env(safe-area-inset-left));
     padding-right: max(var(--gutter), env(safe-area-inset-right));
+    padding-bottom: max(var(--space-12), env(safe-area-inset-bottom));
     overflow-wrap: anywhere;
   }
 
@@ -1784,6 +1808,8 @@
       align-items: center;
       gap: var(--space-2);
       padding: var(--space-2) var(--gutter);
+      padding-left: max(var(--gutter), env(safe-area-inset-left));
+      padding-right: max(var(--gutter), env(safe-area-inset-right));
       overflow-x: auto;
       overflow-y: hidden;
       overscroll-behavior-x: contain;
