@@ -2,6 +2,12 @@
 
 ## Install with Docker Compose
 
+Check the [official releases](https://github.com/blackstart-labs/trestle/releases)
+before using the hosted installer. It requires an official release with the
+installer, deployment bundle, checksum, and image-index digest. The fork's
+source/binary release does not publish an official container image. If a bundle
+is unavailable, use [source deployment](#build-and-operate-from-source).
+
 From a terminal on Linux with Docker Engine and Docker Compose installed:
 
 ```bash
@@ -220,6 +226,91 @@ Start `trestle-app.service` for external proxy mode or `trestle-caddy.service`
 for bundled HTTPS. Stopping the app also stops its dependent Caddy service.
 Inspect the journal if the migration or application fails, and verify sign-in
 through the HTTPS proxy.
+
+## Protect integration credentials
+
+Telegram bot tokens and Slack/Discord webhook URLs are sensitive. Enable
+application-level encryption even if the PostgreSQL volume is encrypted.
+Generate a strong deployment-specific key with `openssl rand -base64 32`
+and keep it in a private operator-managed secret store or environment file.
+Do not share it, commit it, pass it on the CLI, or store it in database backups.
+
+The key is optional to preserve existing installations. Without it, new
+credentials are stored as plaintext and the server logs a warning. Existing
+encrypted credentials cannot be delivered without the correct key; the API
+also refuses plaintext overwrite of an encrypted row. Configuring the key
+protects new writes, but does **not** encrypt existing rows by itself.
+
+### Enable or rotate
+
+1. Upgrade to the release containing the integration encryption migration.
+   Stop all Trestle application processes, leaving PostgreSQL running. Take
+   a verified database backup and ensure you can restore it. For rotation,
+   retain a separate secure copy of the previous key for the old backup.
+2. Generate and securely store the new key. Set `TRESTLE_INTEGRATION_KEY` in
+   the application's environment and the environment of the offline command.
+   Run `trestle migrate` before the command.
+3. Run `trestle protectintegrations`. For rotation only, supply the previous
+   key through `TRESTLE_INTEGRATION_PREVIOUS_KEY` in the offline command's
+   environment (not the application's). The command encrypts legacy rows and
+   rotates older ciphertext in a transaction, reporting only the count.
+   It is safe to rerun with the same active key. On key mismatch, it aborts.
+4. Start the application with the new active key after the command succeeds.
+   Verify a test notification for each configured provider. Remove the previous
+   key from the command environment, but retain it securely for any backups
+   that still require it. Take a new backup and test recovery with the new key.
+
+For the Docker Compose deployment, run from the installation directory:
+
+```bash
+docker compose -p trestle-production stop app
+# Securely set TRESTLE_INTEGRATION_KEY in .env (mode 600).
+# Unset any conflicting exported value before running the following.
+docker compose -p trestle-production run --rm migrate
+docker compose -p trestle-production run --rm migrate protectintegrations
+docker compose -p trestle-production up -d --wait app
+```
+
+For rotation, replace the third command with
+`docker compose -p trestle-production run --rm -e TRESTLE_INTEGRATION_PREVIOUS_KEY migrate protectintegrations`,
+after supplying the previous key to the local command environment securely.
+Use the bundled Caddy target instead of `app` if required. The database
+container does not receive the integration key through the Compose manifest.
+For the source-build stack, use the same commands with
+`docker compose -f compose.prod.yaml` and rebuild the image before migrating.
+
+For rootless Podman Quadlet, do **not** put the integration key in the shared
+`trestle.env` file, which also supplies PostgreSQL. Instead, create a separate
+private environment file containing only `TRESTLE_INTEGRATION_KEY`, and add
+its absolute path to a second `EnvironmentFile=` line in the app Quadlet's
+`[Container]` section. Review this local change when upgrading.
+Stop the app and migration services, start/verify the database, run the
+updated migration service, and run the command with both environment files:
+
+```bash
+systemctl --user stop trestle-app.service trestle-migrate.service
+systemctl --user start trestle-migrate.service
+# Set the actual environment-file paths and installed release image digest.
+podman run --rm --network trestle --env-file "$deployment_env" \
+  --env-file "$integration_env" "$image" protectintegrations
+systemctl --user daemon-reload
+systemctl --user start trestle-app.service
+```
+
+For rotation, also pass `--env TRESTLE_INTEGRATION_PREVIOUS_KEY` before the
+image, with that variable supplied securely to the local shell.
+Start the bundled Caddy service rather than the app target when applicable.
+
+If protection or rotation fails, keep the app stopped. Verify connectivity,
+schema and key configuration; rerun with the intended current/previous keys.
+Never discard a key while it is needed for an encrypted row or backup.
+An interrupted connection at commit time may make the outcome uncertain;
+rerun with both keys to reconcile instead of guessing. Losing the active key
+means encrypted integration credentials must be re-entered. Old plaintext
+may remain in existing backups, database pages or WAL. If previous database
+access is suspect, rotate the actual provider credentials as well and follow
+your retention policy. Encryption does not replace host security and least
+privilege.
 
 ## Build and operate from source
 

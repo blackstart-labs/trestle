@@ -1,4 +1,5 @@
 <script lang="ts">
+  import packageInfo from "../../package.json";
   interface Props {
     theme: "light" | "dark";
     ontoggleTheme: () => void;
@@ -23,18 +24,18 @@
         </svg>
       </div>
       <span class="brand-name">Trestle</span>
-      <span class="badge docs-badge">Docs</span>
+      <span class="badge docs-badge">v{packageInfo.version}</span>
     </div>
 
     {#if onnavigateHome}
       <button class="showcase-return-btn" onclick={onnavigateHome}>
-        ← Home Showcase
+        ← Home
       </button>
     {/if}
   </div>
 
   <div class="nav-center">
-    <button class="search-trigger-btn" onclick={onopenSearch}>
+    <button class="search-trigger-btn" onclick={onopenSearch} aria-label="Search documentation">
       <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
       <span>Quick search docs...</span>
       <kbd>⌘K</kbd>
@@ -143,9 +144,25 @@
     margin: 0 1.5rem;
   }
   @media (max-width: 680px) {
-    .nav-center {
-      display: none;
+    .top-nav { padding: 0 0.5rem; gap: 0.25rem; }
+    .nav-left, .nav-right { gap: 0.25rem; }
+    .nav-center { flex: none; margin: 0 0 0 auto; }
+    .search-trigger-btn {
+      width: 44px;
+      height: 44px;
+      justify-content: center;
+      padding: 0;
+      background: transparent;
     }
+    .search-trigger-btn span, .search-trigger-btn kbd { display: none; }
+    .icon-btn, .mobile-menu-btn { width: 44px; height: 44px; }
+    .mobile-menu-btn { flex-shrink: 0; }
+  }
+  @media (max-width: 380px) {
+    .brand { gap: 0.3rem; }
+    .brand-name { font-size: 1rem; }
+    .docs-badge { display: none; }
+    .github-link { display: none; }
   }
   .search-trigger-btn {
     width: 100%;

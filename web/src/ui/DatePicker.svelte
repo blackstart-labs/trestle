@@ -378,7 +378,7 @@
 
   .quick {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 4px;
     padding-bottom: var(--space-3);
     margin-bottom: var(--space-2);
@@ -400,6 +400,9 @@
   }
 
   .month-label {
+    min-width: 0;
+    text-align: center;
+    overflow-wrap: anywhere;
     font-size: var(--text-small);
     font-weight: 580;
     color: var(--text);
@@ -427,7 +430,7 @@
   .weekdays,
   .days {
     display: grid;
-    grid-template-columns: repeat(7, 1fr);
+    grid-template-columns: repeat(7, minmax(0, 1fr));
     gap: 2px;
   }
 

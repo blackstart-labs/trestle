@@ -117,7 +117,7 @@ install_config() {
 if [[ $runtime == docker ]]; then
     install_config "$source_dir/compose.yaml" compose.yaml
     # Compose gives exported shell variables precedence over the deployment file.
-    unset TRESTLE_IMAGE POSTGRES_PASSWORD TRESTLE_PORT TRESTLE_DOMAIN
+    unset TRESTLE_IMAGE POSTGRES_PASSWORD TRESTLE_PORT TRESTLE_DOMAIN TRESTLE_INTEGRATION_KEY
     stack=(docker compose --project-name trestle-production --env-file .env --file compose.yaml)
     target=app
     if [[ -n $domain ]]; then

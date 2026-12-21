@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from "svelte";
   import Header from "./components/Header.svelte";
   import Sidebar from "./components/Sidebar.svelte";
   import SearchModal from "./components/SearchModal.svelte";
@@ -11,6 +12,14 @@
   let theme: "light" | "dark" = $state("dark");
   let searchOpen = $state(false);
   let mobileOpen = $state(false);
+
+  onMount(() => {
+    try {
+      const stored = localStorage.getItem("trestle-docs.theme");
+      if (stored === "dark" || stored === "light") theme = stored;
+    } catch { /* Theme switching still works when storage is unavailable. */ }
+    document.documentElement.dataset.theme = theme;
+  });
 
   // Sync hash with activeSection
   $effect(() => {
@@ -30,12 +39,16 @@
   function selectSection(id: string) {
     activeSection = id;
     window.location.hash = id;
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    mobileOpen = false;
+    window.scrollTo({ top: 0, behavior: "instant" });
   }
 
   function toggleTheme() {
     theme = theme === "dark" ? "light" : "dark";
-    document.documentElement.setAttribute("data-theme", theme);
+    document.documentElement.dataset.theme = theme;
+    try {
+      localStorage.setItem("trestle-docs.theme", theme);
+    } catch { /* The current theme remains usable without storage. */ }
   }
 
   // Keyboard shortcut Ctrl+K / Cmd+K to open search
@@ -82,7 +95,7 @@
 
       <main class="content-pane">
         <div class="content-inner">
-          <DocContent sectionId={activeSection} />
+          <DocContent sectionId={activeSection} {theme} />
 
           <div class="doc-pagination">
             {#if prevSection}
@@ -93,7 +106,7 @@
             {:else}
               <button class="page-nav prev" onclick={() => selectSection("home")}>
                 <span class="nav-sub">Previous</span>
-                <span class="nav-title">← Home Showcase</span>
+                <span class="nav-title">← Home</span>
               </button>
             {/if}
 

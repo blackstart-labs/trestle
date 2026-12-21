@@ -1,0 +1,78 @@
+# Fork-only source/binary release. The official Docker Hub promotion workflow
+# remains unchanged and gated by its production environment.
+name: Fork source release
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'releases/v*.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: fork-source-release
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    if: github.repository == 'maruf-pfc/trestle' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: web-dist
+          path: web/dist
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Prepare versioned binary and checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(jq -er .version web/package.json)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$version" == "$(jq -er .version docs-site/package.json)" ]]
+          [[ "$version" == "$(jq -er .version web/package-lock.json)" ]]
+          [[ "$version" == "$(jq -er .version docs-site/package-lock.json)" ]]
+          tag="v$version"
+          test -s "releases/$tag.md"
+          mkdir -p release/package
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o release/package/trestle .
+          cp LICENSE README.md CHANGELOG.md release/package/
+          tar -C release/package -czf "release/trestle-$tag-linux-amd64.tar.gz" trestle LICENSE README.md CHANGELOG.md
+          (cd release && sha256sum "trestle-$tag-linux-amd64.tar.gz" > "trestle-$tag-linux-amd64.tar.gz.sha256")
+          printf 'RELEASE_TAG=%s\n' "$tag" >> "$GITHUB_ENV"
+      - name: Publish exactly the tested main commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REPOSITORY" == maruf-pfc/trestle && "$GITHUB_REF" == refs/heads/main ]]
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" == "$GITHUB_SHA" ]] || { echo 'main changed; rerun for the current commit.' >&2; exit 1; }
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo 'Release already exists; refusing to replace it.'
+            exit 0
+          fi
+          # GitHub creates the tag on the exact tested commit if it is absent.
+          # An existing tag is never moved: refuse to publish if it points elsewhere.
+          if existing=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_TAG" --jq .object.sha 2>/dev/null); then
+            [[ "$existing" == "$GITHUB_SHA" ]] || { echo 'Tag already exists on another object.' >&2; exit 1; }
+          fi
+          gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "Trestle $RELEASE_TAG" \
+            --notes-file "releases/$RELEASE_TAG.md" \
+            "release/trestle-$RELEASE_TAG-linux-amd64.tar.gz" \
+            "release/trestle-$RELEASE_TAG-linux-amd64.tar.gz.sha256"

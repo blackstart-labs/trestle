@@ -151,8 +151,12 @@
   }
   .graph-frame {
     overflow: hidden;
+    /* An indefinite width plus aspect ratio and min-height expands the frame
+       beyond narrow screens. Keep the graph viewport inside its parent. */
+    width: 100%;
+    min-width: 0;
     aspect-ratio: 1.6;
-    min-height: 20rem;
+    min-height: min(20rem, 70svh);
   }
   .graph-frame svg {
     width: 100%;

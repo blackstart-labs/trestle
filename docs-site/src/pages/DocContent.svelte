@@ -1,12 +1,18 @@
 <script lang="ts">
   import CodeBlock from "../components/CodeBlock.svelte";
   import Callout from "../components/Callout.svelte";
+  import packageInfo from "../../package.json";
+
+  const source = "https://github.com/maruf-pfc/trestle";
+  const upstream = "https://github.com/blackstart-labs/trestle";
+  const version = "v" + packageInfo.version;
 
   interface Props {
     sectionId: string;
+    theme: "light" | "dark";
   }
 
-  let { sectionId }: Props = $props();
+  let { sectionId, theme }: Props = $props();
 </script>
 
 <div class="prose">
@@ -29,7 +35,10 @@
 
     <h2>Interface Overview</h2>
     <div class="screenshot-container">
-      <img src="/assets/demo.png" alt="Trestle Application Interface Overview" class="app-screenshot-preview" />
+      <picture>
+        <source media="(max-width: 640px)" srcset={"/assets/product/dashboard-" + theme + "-mobile.webp"} />
+        <img src={"/assets/product/dashboard-" + theme + ".webp"} alt="Trestle dashboard with an example workspace" class="app-screenshot-preview" loading="lazy" />
+      </picture>
     </div>
     <p>The application interface consists of three primary zones:</p>
     <ul>
@@ -47,7 +56,7 @@
     <p>Sign in with the credentials set during production bootstrap or shown by the local development runner.</p>
 
     <Callout type="note" title="SECURITY RECOMMENDATION">
-      After your initial sign-in, change your password in <strong>Workspace Settings → Profile</strong> or run the operator CLI command <code>go run . resetpassword</code>.
+      Use a unique password chosen during bootstrap. To reset an account password, ask the instance operator to run <code>trestle resetpassword</code> with the instance configuration. In native mode run <code>./run-native.sh operator resetpassword</code>.
     </Callout>
 
     <h2>2. Choosing or Creating a Workspace</h2>
@@ -74,7 +83,7 @@
     <p>Everything in Trestle belongs to a workspace:</p>
     <ul>
       <li>Projects, tasks, subtasks, and comments are fully partitioned.</li>
-      <li>Custom workflow statuses and category mappings are configured per workspace.</li>
+      <li>Custom workflow statuses and category mappings are configured per Project within the Workspace.</li>
       <li>Team memberships and roles are scoped exclusively to each workspace.</li>
     </ul>
 
@@ -90,8 +99,8 @@
     <p>Workspace Owners and Admins can access workspace configuration by clicking <strong>Settings</strong> in the sidebar:</p>
     <ul>
       <li><strong>General:</strong> Update workspace display name and identity hue.</li>
-      <li><strong>Members:</strong> Invite team members, change roles, and revoke access.</li>
-      <li><strong>Workflow:</strong> Manage status categories and project pipelines.</li>
+      <li><strong>Members:</strong> Add existing user accounts, change roles, and revoke access from the Members view.</li>
+      <li><strong>Workflow:</strong> Manage statuses from the Project toolbar.</li>
     </ul>
 
   {:else if sectionId === "members-roles"}
@@ -110,12 +119,12 @@
       <tbody>
         <tr>
           <td><strong>Owner</strong></td>
-          <td>Full workspace control, member management, workspace deletion, and ownership transfer.</td>
+          <td>Manage Workspace settings and members, and transfer ownership.</td>
           <td>Workspace creators, founders, lead operators.</td>
         </tr>
         <tr>
           <td><strong>Admin</strong></td>
-          <td>Create/edit projects, manage custom workflow statuses, invite members, and update settings.</td>
+          <td>Create/edit Projects, manage workflow statuses, add existing users, and update settings.</td>
           <td>Project managers, team leads.</td>
         </tr>
         <tr>
@@ -125,26 +134,27 @@
         </tr>
         <tr>
           <td><strong>Guest</strong></td>
-          <td>Read-only viewing of assigned projects and public tasks. Cannot change project settings.</td>
+          <td>Read-only access to Workspace content. Project-level private visibility and public sharing are not implemented.</td>
           <td>Clients, external contractors, stakeholders.</td>
         </tr>
       </tbody>
     </table>
 
-    <h2>Inviting Team Members</h2>
+    <h2>Adding Team Members</h2>
     <ol>
-      <li>Navigate to <strong>Settings → Members</strong> in the sidebar.</li>
-      <li>Click <strong>Invite Member</strong>.</li>
-      <li>Enter the user's username or email address and select their assigned role (<em>Member</em>, <em>Admin</em>, or <em>Guest</em>).</li>
-      <li>The member will immediately see the workspace upon their next sign-in.</li>
+      <li>Ask the instance operator to provision the user with <code>trestle adduser</code> if they do not have an account.</li>
+      <li>Open <strong>Members</strong> in the Workspace navigation as an Owner or Admin.</li>
+      <li>In <strong>Add a member</strong>, enter the existing username and select a role.</li>
+      <li>Click <strong>Add to workspace</strong>. The user can then access the Workspace.</li>
     </ol>
+    <p>Invitation links and email invitations are not implemented. Do not add users who should not be able to read Workspace content.</p>
 
     <h2>Ownership Transfer</h2>
     <p>A workspace has exactly one Owner. To transfer ownership:</p>
     <ul>
-      <li>Navigate to <strong>Settings → Members</strong> as the current Owner.</li>
-      <li>Select an Admin member and choose <strong>Transfer Ownership</strong>.</li>
-      <li>Confirm the prompt. This action is atomic — your role will automatically transition to Admin.</li>
+      <li>Open <strong>Members</strong> as the current Owner.</li>
+      <li>Choose <strong>Transfer ownership</strong> and select the new owner.</li>
+      <li>Confirm your password. Ownership is transferred atomically and your role becomes Admin.</li>
     </ul>
 
   {:else if sectionId === "projects"}
@@ -164,15 +174,18 @@
     </ul>
 
     <h2>Archiving Projects</h2>
-    <p>When an initiative wraps up, archive the project rather than deleting it. Archiving preserves all task history, comments, and audit trails while hiding the project from daily sidebar lists.</p>
+    <p>When an initiative wraps up, archive the project rather than deleting it. Archiving preserves task history, comments, and audit trails. Owners and Admins can find it in the Archived Projects list and restore it.</p>
 
   {:else if sectionId === "project-dashboard"}
     <h1>Dashboard & Progress Rails</h1>
-    <p class="lead">Every project features a dedicated dashboard providing honest, real-time summaries of work velocity and deadlines.</p>
+    <p class="lead">The Workspace dashboard shows assigned work, projects and deadlines. Each Project has a progress rail computed from its tasks.</p>
 
     <h2>The Continuous Progress Rail</h2>
     <div class="screenshot-container">
-      <img src="/assets/demo.png" alt="Trestle Project Dashboard and Progress Rail" class="app-screenshot-preview" />
+      <picture>
+        <source media="(max-width: 640px)" srcset={"/assets/product/board-" + theme + "-mobile.webp"} />
+        <img src={"/assets/product/board-" + theme + ".webp"} alt="Trestle project board with its progress rail and workflow columns" class="app-screenshot-preview" loading="lazy" />
+      </picture>
     </div>
     <p>The Progress Rail spans every status category in a single visual bar at the top of the project. It provides an immediate visual breakdown of where work stands:</p>
     <ul>
@@ -226,19 +239,25 @@
     <p class="lead">Switch effortlessly between high-density tabular lists and visual Kanban boards depending on how you prefer to work.</p>
 
     <h2>List View</h2>
-    <p>The List View is designed for high-efficiency daily scanning and bulk organization:</p>
+    <div class="screenshot-container">
+      <picture>
+        <source media="(max-width: 640px)" srcset={"/assets/product/list-" + theme + "-mobile.webp"} />
+        <img src={"/assets/product/list-" + theme + ".webp"} alt="Example task list with status, priorities, due dates and assignees" class="app-screenshot-preview" loading="lazy" />
+      </picture>
+    </div>
+    <p>The List View is designed for daily scanning and task organization:</p>
     <ul>
       <li><strong>Inline Property Changes:</strong> Click any status chip, priority badge, or due date directly on the row to change it immediately — no modal required.</li>
-      <li><strong>Full Keyboard Navigation:</strong> Use arrow keys (<code>↑</code> / <code>↓</code>) to move between tasks, and <code>Enter</code> to open the detail drawer.</li>
-      <li><strong>Sorting & Grouping:</strong> Group tasks by Status Category, Priority, or Assignee with a single click.</li>
+      <li><strong>Keyboard access:</strong> Use Tab to reach task and property controls, and Enter or Space to activate them.</li>
+      <li><strong>Filtering:</strong> Narrow the list using the status and assignee controls.</li>
     </ul>
 
     <h2>Kanban Board View</h2>
     <p>The Board View visualizes your workflow columns grouped across categories:</p>
     <ul>
       <li><strong>Drag and Drop:</strong> Drag task cards smoothly between columns to update status.</li>
-      <li><strong>Keyboard Moves:</strong> Focus any card and press <code>Alt + ←</code> or <code>Alt + →</code> to advance work without a mouse.</li>
-      <li><strong>Quick Add Slots:</strong> Click <strong>+ Add Task</strong> at the bottom of any column to create tasks directly in that workflow stage.</li>
+      <li><strong>Keyboard and touch:</strong> Use the status control on a card to move a task without dragging.</li>
+      <li><strong>Quick Add Slots:</strong> Use the add control in the column header to create tasks directly in that workflow stage.</li>
       <li><strong>Large Project Sync:</strong> When a project has more than 100 tasks, Board view loads up to 100 tasks per status column in parallel so every column stays in sync with the top progress rail and column counts.</li>
     </ul>
 
@@ -291,7 +310,7 @@
     <h2>The Slide-Out Drawer</h2>
     <p>Clicking any task opens the side drawer from the right edge:</p>
     <ul>
-      <li><strong>Inline Editing:</strong> Title, description, status, priority, and due dates save automatically as you make changes.</li>
+      <li><strong>Editing:</strong> Status, priority and due dates save on change. Title and description are saved explicitly, and unsaved text is retained until saved or discarded.</li>
       <li><strong>Context Preservation:</strong> The underlying list or board remains visible and responsive behind the drawer.</li>
       <li><strong>Quick Close:</strong> Press <code>Esc</code> or click outside to dismiss the drawer.</li>
     </ul>
@@ -360,7 +379,7 @@
     <h2>Data Portability & Export</h2>
     <p>Export your records anytime without lock-in:</p>
     <ul>
-      <li><strong>Workspace Export:</strong> Full JSON snapshot including all projects, tasks, milestones, and members under <em>Settings → Workspace</em>.</li>
+      <li><strong>Workspace Export:</strong> Portable JSON snapshot of workspace data under <em>Settings → Workspace → Data export &amp; backup</em>. It is not a full database backup or a round-trip import.</li>
       <li><strong>Project Export:</strong> Individual project JSON exports available directly in the <em>Edit Project</em> modal.</li>
     </ul>
 
@@ -472,7 +491,7 @@
     <p>Maintain complete ownership of your visual artifacts with standard formats:</p>
     <ul>
       <li><strong>Export Formats:</strong> Export drawings as standalone vector <code>.svg</code>, high-resolution <code>.png</code>, or full JSON/XML source.</li>
-      <li><strong>Import Support:</strong> Import standard diagram XML or whiteboard JSON files directly into your workspace with automatic <code>4000×4000</code> canvas bounds clamping and inert plain-text label sanitization.</li>
+      <li><strong>Import Support:</strong> Import compatible Trestle diagram XML or whiteboard JSON into a new unsaved board with automatic <code>4000×4000</code> canvas bounds clamping and inert plain-text label sanitization.</li>
       <li><strong>Permanent Deletion:</strong> Workspace <strong>Owners</strong> and <strong>Admins</strong> can archive or permanently delete drawings with audit logging and modal confirmations.</li>
     </ul>
 
@@ -496,32 +515,163 @@
       <li>The right-hand inspector automatically indexes incoming references under <strong>Backlinks</strong>.</li>
     </ul>
 
-    <h2>Revisions, Graph & Safe Deletion</h2>
+    <h2>Revisions, Graph & Recovery</h2>
     <ul>
       <li><strong>Immutable Revisions:</strong> Every save creates a restorable snapshot in the revision history modal.</li>
       <li><strong>Knowledge Graph:</strong> View an interactive SVG network visualization of your workspace’s document connections.</li>
+      <li><strong>Archive and restore:</strong> Owners and Admins can recover archived documents from the Archived view.</li>
       <li><strong>Sub-Tree Safe Deletion:</strong> Workspace <strong>Owners</strong> and <strong>Admins</strong> can permanently delete documents; child notes are automatically re-parented to the deleted note’s parent so no sub-tree is orphaned.</li>
     </ul>
 
+  {:else if sectionId === "release-notes"}
+    <h1>What's new in {version}</h1>
+    <p class="lead">Safer integrations, more ways to run Trestle, and a better mobile experience.</p>
+    <div class="guide-links">
+      <a href={source + "/releases"}><strong>Release downloads</strong><span>Check published releases and assets</span></a>
+      <a href="#self-hosting"><strong>Upgrade &amp; install</strong><span>Choose the right deployment path</span></a>
+    </div>
+    <h2>Integration security</h2>
+    <p>New optional AES-256-GCM encryption protects stored provider credentials using an instance key. Existing encrypted credentials fail closed if the key is missing or incorrect. The offline command encrypts legacy credentials and supports atomic key rotation. Manual notification tests are rate-limited in PostgreSQL across app processes, and stale Telegram topic deliveries cannot overwrite newer settings.</p>
+    <h2>Native self-hosting and recovery</h2>
+    <p>Run a private PostgreSQL cluster without Docker on Linux or macOS. The runner handles migrations, initial setup, backups and restore to an isolated database. Android ARM64 via Termux is experimental. <a href="#native-hosting">Read the native setup guide.</a></p>
+    <h2>Mobile and accessibility</h2>
+    <p>Responsive navigation keeps the current section visible, while calendars, dropdowns, the knowledge graph and image upload controls fit narrow windows. Document contrast and keyboard skip-to-content behavior are improved. The existing light, dark and accent color system is unchanged.</p>
+    <p>Local browser checks covered 19 populated views, phone portrait and landscape, tablet, desktop and 320px with 200% text in both themes. Physical Android, iOS/Safari, macOS and Windows testing remains pending.</p>
+    <h2>Before upgrading</h2>
+    <ol>
+      <li>Make and verify a full PostgreSQL backup and keep the exact prior release or image digest.</li>
+      <li>Apply the new forward migrations before serving traffic.</li>
+      <li>For existing integrations, <a href="#integrations">configure and protect credentials</a> using the offline command; encryption is not retroactive.</li>
+      <li>Verify sign-in, data and provider test messages. Retain matching encryption keys securely for each backup.</li>
+    </ol>
+    <Callout type="note">Workspace JSON and project exports remain portable snapshots, not full instance backups. General workspace JSON/CSV import and in-app full database restoration are not implemented.</Callout>
+
+  {:else if sectionId === "integrations"}
+    <h1>Chat Integrations &amp; Security</h1>
+    <p class="lead">Send project task notifications to Telegram, Slack or Discord, and keep provider credentials private.</p>
+    <h2>Connect a project</h2>
+    <ol>
+      <li>Sign in as a Workspace owner or admin; open <strong>Settings → Integration</strong>.</li>
+      <li>Choose the Workspace and Project, then select the provider's connection action.</li>
+      <li>Enter a bot token and Chat ID for Telegram (including the minus sign for groups), or an incoming webhook URL for Slack or Discord. For Telegram forums, you can enter the optional Topic ID; the bot must have permission to post there.</li>
+      <li>Save the connection and send a test message. Check the delivery status on the provider card. Do not share credentials in screenshots or logs.</li>
+    </ol>
+    <p>Connections are scoped to a project. An existing credential is never returned to the browser; leave the credential field empty if you only need to change other saved settings. Use the provider's disconnect action to remove the saved connection.</p>
+    <Callout type="note" title="Test cooldown">Manual test requests are limited across application processes. If a test is rejected with HTTP 429, wait for the requested retry interval. A failed delivery is not proof that a credential has been saved incorrectly; check the provider permissions and configuration too.</Callout>
+    <h2>Protect saved credentials</h2>
+    <p>The native runner creates an encryption key automatically. Existing container and source installations must explicitly set <code>TRESTLE_INTEGRATION_KEY</code> (standard base64 for 32 random bytes). Without it, new credentials remain unencrypted for backwards compatibility. Already encrypted rows cannot be used without the matching key.</p>
+    <p>Generate a key locally on the operator's machine and save it to protected configuration; never paste it into an issue, commit, or backup dump.</p>
+    <CodeBlock lang="bash" code={`umask 077
+openssl rand -base64 32 > integration-key.txt
+chmod 600 integration-key.txt`} />
+    <p>Stop all app processes while leaving PostgreSQL running. Take a verified backup, set the key securely in the application and offline command environment, run the migrations and protect existing rows before restarting.</p>
+    <CodeBlock lang="bash" code={`# From a configured source/binary deployment
+./trestle migrate
+./trestle protectintegrations
+
+# From the production Compose installation directory
+docker compose -p trestle-production stop app
+docker compose -p trestle-production run --rm migrate
+docker compose -p trestle-production run --rm migrate protectintegrations
+docker compose -p trestle-production up -d --wait app`} />
+    <p>For rootless Podman and key rotation, follow the <a href={source + "/blob/main/docs/operations.md#protect-integration-credentials"}>detailed operator guide</a>. Rotate by providing the old key through <code>TRESTLE_INTEGRATION_PREVIOUS_KEY</code> only to the offline command; keep copies for older backups.</p>
+    <Callout type="warning" title="Before restarting">If encryption or rotation reports an error, keep the app stopped and reconcile the configured keys. Do not discard an old key while a backup still needs it. Old dumps and WAL may contain plaintext; retain them privately and rotate provider credentials if previous database access was suspect.</Callout>
+
   {:else if sectionId === "self-hosting"}
-    <h1>Self-Hosting & Docker</h1>
-    <p class="lead">Concise instructions to run Trestle on your own server or local machine using Docker or the automated runner.</p>
+    <h1>Installation &amp; Self-Hosting</h1>
+    <p class="lead">Choose a local setup for your own device or a production setup with HTTPS for your team.</p>
+    <div class="guide-links">
+      <a href="#native-hosting"><strong>Native Linux / macOS</strong><span>No containers; local PostgreSQL</span></a>
+      <a href="#native-hosting"><strong>Android / Termux</strong><span>Experimental ARM64 local hosting</span></a>
+      <a href="#backups"><strong>Backups &amp; updates</strong><span>Protect your data before upgrading</span></a>
+      <a href={upstream + "/releases"}><strong>Official releases</strong><span>Check for published production bundles</span></a>
+    </div>
+    <h2>Local containers: Linux, macOS, WSL</h2>
+    <p>Install Git and a supported container engine. Clone the current source repository and run the automated launcher:</p>
+    <CodeBlock lang="bash" code={`git clone ${source}.git
+cd trestle
+./run.sh`} />
+    <h2>Windows (PowerShell)</h2>
+    <p>Use Docker Desktop and PowerShell, or WSL with the Linux instructions. Run the launcher:</p>
+    <CodeBlock lang="powershell" code={`git clone ${source}.git
+cd trestle
+.\\run.ps1`} />
+    <p>Follow first-time setup, then open <a href="http://127.0.0.1:3000">http://127.0.0.1:3000</a> on the hosting device. The launcher checks dependencies, database readiness, migrations and bootstrap.</p>
+    <h2>Production: Docker Compose or rootless Podman</h2>
+    <p>The official release installer requires a published release containing the verified deployment bundle, checksum, image digest and installer. Check the official releases before using this command:</p>
+    <CodeBlock lang="bash" code={`installer=$(curl -fsSL --proto '=https' --proto-redir '=https' ${upstream}/releases/latest/download/trestle-install.sh) && bash -c "$installer"`} />
+    <p>With Podman 5.4+ on Linux, cgroup v2 and a systemd user session, use <code>TRESTLE_RUNTIME=podman</code> before the installer invocation. If a production bundle has not been published, follow the <a href={source + "/blob/main/docs/operations.md#build-and-operate-from-source"}>source build instructions</a> rather than assuming a Docker tag exists.</p>
+    <p>In production use HTTPS before signing in, point a host reverse proxy at <code>127.0.0.1:3000</code>, and configure <strong>Settings → Domains</strong> as an instance operator. A bundled Caddy proxy is also available for a fresh installation.</p>
+    <Callout type="warning">Verify a PostgreSQL backup and inspect the running database's actual data mount before recreating or upgrading containers. See <a href="#backups">backup and recovery</a> and the <a href={source + "/blob/main/docs/operations.md"}>full operations guide</a>.</Callout>
 
-    <h2>Option 1: One-Command Setup (Linux / macOS / WSL)</h2>
-    <p>Clone the repository and run the automated launcher:</p>
-    <CodeBlock lang="bash" code={`# Run setup and start application
-./run.sh
+  {:else if sectionId === "native-hosting"}
+    <h1>Native Hosting &amp; Android</h1>
+    <p class="lead">Run Trestle directly on your device with no Docker and no system-wide PostgreSQL service.</p>
+    <h2>Linux or macOS</h2>
+    <p>Install Git, Bash, OpenSSL, PostgreSQL 18 server and client tools, and the Go/Node/npm versions required by the checkout. PostgreSQL tools must be on PATH. The v0.3.0 source requires Go 1.27.5 or compatible patched tooling, Node 24.21+ within major 24 and npm 11.19+ within major 11. Run as a regular user.</p>
+    <CodeBlock lang="bash" code={`git clone ${source}.git
+cd trestle
+go version
+node --version
+npm --version
+./run-native.sh`} />
+    <h2>Android ARM64 via Termux (experimental)</h2>
+    <p>Install Termux from its <a href="https://github.com/termux/termux-app">official distribution</a>. Keep the repository and database in Termux's private home directory, not Android shared storage. Do not run as root.</p>
+    <CodeBlock lang="bash" code={`pkg update
+pkg upgrade
+pkg install git golang nodejs-lts npm postgresql openssl
+git clone ${source}.git
+cd trestle
+go version
+node --version
+npm --version
+bash run-native.sh`} />
+    <Callout type="warning" title="Experimental platform">Termux package versions and native frontend dependencies can lag behind the required toolchain. Wait for compatible official packages rather than bypassing checks. Physical Android and macOS execution is not yet verified; for production, use a tested Linux server instead.</Callout>
+    <h2>Start, stop and manage</h2>
+    <p>The first launch creates private instance configuration, a unique database password and a 256-bit integration key, then builds, migrates and prompts for an operator. Open <a href="http://127.0.0.1:3000">http://127.0.0.1:3000</a>. Keep the terminal open; Ctrl-C stops the app.</p>
+    <CodeBlock lang="bash" code={`./run-native.sh serve
+./run-native.sh status
+./run-native.sh stop
+./run-native.sh operator resetpassword
+./run-native.sh operator adduser`} />
+    <p>On Termux use <code>bash run-native.sh</code> instead. Data and private configuration live at <code>$HOME/.local/share/trestle-native</code> (or the configured XDG data directory). Set <code>TRESTLE_NATIVE_DIR</code>, <code>TRESTLE_NATIVE_DB_PORT</code> and <code>TRESTLE_NATIVE_WEB_PORT</code> before first setup to create a separate instance. Use the same directory on every later invocation.</p>
+    <p>Stop the app before rebuilding. Back up the database and private configuration before upgrading. <a href="#backups">Read the backup and recovery guide.</a></p>
+    <p>If an installation fails, inspect the private PostgreSQL log, verify tool versions and ports, and consult the <a href={source + "/blob/main/docs/native-hosting.md"}>full native hosting guide</a>. Never delete the data directory to fix a startup issue.</p>
 
-# On Windows PowerShell:
-# .\\run.ps1`} />
-    <p>The runner automatically handles database readiness, frontend assets, database migrations, and provisions the initial admin account.</p>
-
-    <h2>Production with Docker Compose</h2>
-    <p>Install the latest published release from a terminal on a Linux host with Docker Compose:</p>
-    <CodeBlock lang="bash" code={`installer=$(curl -fsSL --proto '=https' --proto-redir '=https' https://github.com/blackstart-labs/trestle/releases/latest/download/trestle-install.sh) && bash -c "$installer"`} />
-    <p>Use the release image index digest. The installer starts PostgreSQL, runs migrations, and prompts for the first user and Workspace. Point your HTTPS reverse proxy at <code>127.0.0.1:3000</code>.</p>
-    <p>For rootless Podman with Quadlet, use <code>TRESTLE_RUNTIME=podman bash -c "$installer"</code> in the same command. Check the systemd and lingering prerequisites in the operations guide.</p>
-    <p>For an existing install, verify a backup of the running database before recreating its container. Follow the <a href="https://github.com/blackstart-labs/trestle/blob/main/docs/operations.md">operations guide</a> for recovery and upgrade steps.</p>
+  {:else if sectionId === "backups"}
+    <h1>Backup, Export &amp; Recovery</h1>
+    <p class="lead">Keep your data portable, maintain verified full-instance backups, and recover without overwriting the original database.</p>
+    <h2>Choose the right export</h2>
+    <ul>
+      <li><strong>Workspace JSON:</strong> Settings → Workspace → Data export &amp; backup. Includes workspace, members, projects/tasks, planning, documents and boards; omits instance secrets and state.</li>
+      <li><strong>Project JSON:</strong> Open the project edit dialog to export project data.</li>
+      <li><strong>Time reports CSV:</strong> Apply a date range and filters, then choose Export CSV.</li>
+      <li><strong>Full recovery:</strong> PostgreSQL custom-format dump together with protected configuration, encryption keys and release identity.</li>
+    </ul>
+    <Callout type="note" title="Import limitations">There is no general workspace JSON/CSV import or in-app full database restore. Individual document and board formats have their own export/import capabilities. Use a verified PostgreSQL dump for full-instance recovery.</Callout>
+    <h2>Native backup</h2>
+    <CodeBlock lang="bash" code={`./run-native.sh backup
+./run-native.sh backup "$HOME/trestle-verified.dump"`} />
+    <p>The runner refuses to overwrite an existing backup. Protect your dumps and matching <code>instance.env</code> separately. Rehearse restoration before relying on it.</p>
+    <h2>Native recovery into a new database</h2>
+    <p>Stop the original app, preserve its data, and use a new private directory. Copy the matching configuration from secure storage and edit only the ports in the copy to unused values. Do not copy the PostgreSQL data directory.</p>
+    <CodeBlock lang="bash" code={`recovery="$HOME/trestle-recovery"
+mkdir -m 700 "$recovery"
+cp "$HOME/.local/share/trestle-native/instance.env" "$recovery/instance.env"
+chmod 600 "$recovery/instance.env"
+# Edit POSTGRES_PORT and WEB_PORT in the recovery copy.
+TRESTLE_NATIVE_DIR="$recovery" ./run-native.sh restore "$HOME/trestle-verified.dump"
+TRESTLE_NATIVE_DIR="$recovery" ./run-native.sh`} />
+    <p>Use the release that produced the dump. Sign in, check your data, and only then plan a cutover. On Termux, invoke the script through Bash.</p>
+    <h2>Docker Compose or Podman backup</h2>
+    <p>From the production deployment directory, create a new dump with a unique filename.</p>
+    <CodeBlock lang="bash" code={`umask 077
+dump="trestle-$(date +%Y%m%d-%H%M%S).dump"
+( set -o noclobber; docker compose -p trestle-production exec -T db pg_dump -U trestle -Fc trestle > "$dump" )
+# For Podman, use: podman exec trestle-db pg_dump -U trestle -Fc trestle
+pg_restore --list "$dump"`} />
+    <p>Verify command success, store a protected copy of deployment files and the encryption key, and rehearse in a separate Compose project or fresh Podman database. The <a href={source + "/blob/main/docs/operations.md#back-up-and-restore"}>operations guide</a> has exact commands.</p>
+    <Callout type="danger" title="Trusted backups only">Database dumps may contain executable database objects. Restore only a trusted dump into an empty, isolated database. Never overwrite the original or delete its volume before verifying recovery.</Callout>
 
   {/if}
 </div>
@@ -534,6 +684,33 @@
     margin-bottom: 1.75rem;
   }
 
+  .prose {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .guide-links {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+    gap: 0.75rem;
+    margin: 1.25rem 0 1.5rem;
+  }
+  .guide-links a {
+    display: grid;
+    gap: 0.3rem;
+    min-height: 44px;
+    padding: 1rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    background: var(--surface-raised);
+    color: var(--text);
+  }
+  .guide-links a:hover, .guide-links a:focus-visible {
+    border-color: var(--accent);
+  }
+  .guide-links span {
+    color: var(--text-secondary);
+    font-size: 0.88rem;
+  }
   .manual-table {
     width: 100%;
     border-collapse: collapse;
