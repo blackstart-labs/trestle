@@ -28,8 +28,13 @@ export const floating: Action<HTMLElement, FloatingOptions> = (
     const a = anchor.getBoundingClientRect();
     const gap = opts.gap ?? 6;
     const margin = 8;
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
+    // On phones, the software keyboard or pinch zoom may shrink the visual
+    // viewport without resizing the layout viewport used by fixed positioning.
+    const visual = window.visualViewport;
+    const vl = visual?.offsetLeft ?? 0;
+    const vt = visual?.offsetTop ?? 0;
+    const vw = visual?.width ?? window.innerWidth;
+    const vh = visual?.height ?? window.innerHeight;
 
     const availableWidth = Math.max(0, vw - margin * 2);
     // Measure natural height on every placement; the previous max-height
@@ -38,15 +43,20 @@ export const floating: Action<HTMLElement, FloatingOptions> = (
       ? `${Math.min(a.width, availableWidth)}px`
       : "";
     node.style.maxWidth = `${availableWidth}px`;
+    // A rem-based CSS minimum can be wider than the phone at 200% text.
+    if (!opts.matchWidth) {
+      const minimum = Number.parseFloat(getComputedStyle(node).minWidth);
+      if (minimum > availableWidth) node.style.minWidth = `${availableWidth}px`;
+    }
     node.style.maxHeight = "none";
     const w = node.offsetWidth;
     const h = node.offsetHeight;
 
     let left = opts.align === "end" ? a.right - w : a.left;
-    left = Math.max(margin, Math.min(left, vw - w - margin));
+    left = Math.max(vl + margin, Math.min(left, vl + vw - w - margin));
 
-    const below = Math.max(0, vh - a.bottom - gap - margin);
-    const above = Math.max(0, a.top - gap - margin);
+    const below = Math.max(0, vt + vh - a.bottom - gap - margin);
+    const above = Math.max(0, a.top - vt - gap - margin);
     const flip = h > below && above > below;
     const availableHeight = Math.max(
       0,
@@ -55,10 +65,10 @@ export const floating: Action<HTMLElement, FloatingOptions> = (
     node.style.maxHeight = `${availableHeight}px`;
     const height = Math.min(h, availableHeight);
     const top = Math.max(
-      margin,
+      vt + margin,
       Math.min(
         flip ? a.top - gap - height : a.bottom + gap,
-        vh - margin - height,
+        vt + vh - margin - height,
       ),
     );
     const originX = Math.max(0, Math.min(w, a.left + a.width / 2 - left));
@@ -82,6 +92,8 @@ export const floating: Action<HTMLElement, FloatingOptions> = (
   place();
   const raf = requestAnimationFrame(place);
   window.addEventListener("resize", place);
+  window.visualViewport?.addEventListener("resize", place);
+  window.visualViewport?.addEventListener("scroll", place);
   window.addEventListener("scroll", onScroll, true);
   document.addEventListener("pointerdown", onPointerDown, true);
 
@@ -93,6 +105,8 @@ export const floating: Action<HTMLElement, FloatingOptions> = (
     destroy() {
       cancelAnimationFrame(raf);
       window.removeEventListener("resize", place);
+      window.visualViewport?.removeEventListener("resize", place);
+      window.visualViewport?.removeEventListener("scroll", place);
       window.removeEventListener("scroll", onScroll, true);
       document.removeEventListener("pointerdown", onPointerDown, true);
       node.remove();

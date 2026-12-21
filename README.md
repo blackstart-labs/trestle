@@ -54,6 +54,12 @@ Run Trestle locally with a single command. The runner automatically verifies pre
 git clone https://github.com/blackstart-labs/trestle.git && cd trestle && ./run.sh
 ```
 
+### Native PostgreSQL / Android (Termux)
+
+Run `./run-native.sh` on Linux or macOS without containers after installing the
+native prerequisites. Android ARM64/Termux support is experimental; see the
+[platform-specific setup and recovery guide](docs/native-hosting.md).
+
 ### Windows (PowerShell)
 ```powershell
 git clone https://github.com/blackstart-labs/trestle.git; cd trestle; .\run.ps1

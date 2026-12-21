@@ -251,6 +251,8 @@
 <style>
   .avatar-uploader {
     display: flex;
+    flex-wrap: wrap;
+    min-width: 0;
     align-items: center;
     gap: var(--space-4);
     margin-top: var(--space-2);
@@ -284,6 +286,8 @@
   }
   .uploader-controls {
     display: flex;
+    flex: 1 1 10rem;
+    min-width: 0;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-2);

@@ -21,8 +21,9 @@ them through real application interactions, not private internals.
 
 ## Shell
 
-- A skip link targets the focusable `main`.
+- A skip link focuses `main` without changing the current hash route.
 - The sidebar holds the brand, a workspace switcher and the labelled "Application" navigation: Dashboard, Projects, Members and Boards, or Workspaces, or Sign in; then Overview, Appearance and Instance status.
+- The scrolling mobile navigation keeps the selected tab in view when the route or viewport changes; safe area insets are respected in portrait and landscape.
 - The top bar holds breadcrumbs, search, a quick light/dark toggle and the account.
 - The top bar is opaque in both themes. The trestle mark and same-origin SVG favicon share the deck-and-braces geometry.
 - A running timer shows the task key, “Tracking”, elapsed time and “Stop & log”, with 44px controls. The server owns the start time and one-timer rule; other tabs and devices reconcile from it. Discard and switching tasks confirm the loss of unlogged time. Failed saves stay inline and keep the timer so a retry returns the original log instead of duplicating it.
@@ -33,6 +34,8 @@ them through real application interactions, not private internals.
 - Task links (`#task/{workspace}/{project}/{task}`, also the expanded Workspace/Project/Task form) wait for sign-in and resolve the requested Workspace before rendering. Startup selection must not replace the linked Project. Failed links offer retry.
 - The tab title names the current place, for example "Platform Core — Trestle".
 
+Shared floating menus and pickers fit the visual viewport (including software keyboard and pinch-zoom changes) and clamp their minimum width for enlarged text. The date grid and month header reflow within the picker.
+
 ## Work surfaces
 
 - **Settings → Domains** is visible to instance operators. The Public URL form
@@ -41,7 +44,7 @@ them through real application interactions, not private internals.
   edit. Changing sections, leaving Settings, and reloading guard unsaved changes.
   Domains, Profile and Workspace use `.settings-panel-heading` and
   `.settings-form-actions` for the same padded-panel headers and right-aligned
-  save actions. Reverse proxy addresses use the shared inset row treatment.
+  save actions. Profile and Workspace image-upload actions wrap at narrow widths, including 200% text. Reverse proxy addresses use the shared inset row treatment.
   Domains is a Settings tab and command palette destination at `#domains`.
 
 - **Settings → Integration** selects an active Project in the current Workspace.
@@ -106,3 +109,5 @@ saves show unsaved state, preserve failed drafts, and use version preconditions.
 The shell dispatches a cancelable `trestle:before-navigate` event before changing
 views or signing out; boards and documents veto navigation while saving or when
 the user declines to discard a draft. See [Documents](../documents.md).
+
+Selected document-tree rows keep accent-soft backgrounds and use the high-contrast text token for their titles. The document knowledge graph always fits its containing panel; pan and zoom remain local to the graph rather than creating horizontal page scrolling. Populated workspace screens are covered by the real-database phone, landscape, tablet, desktop and enlarged-text reflow suite in `web/e2e-real/responsive.spec.ts`.

@@ -7,6 +7,7 @@ test("real documents: hierarchy, backlinks, conflicts, revisions, archive and ex
 }, testInfo) => {
   test.setTimeout(90_000);
   page.setDefaultTimeout(5000);
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/#signin");
   await page.getByLabel("Username", { exact: true }).fill("boardtester");
   await page
@@ -101,6 +102,13 @@ test("real documents: hierarchy, backlinks, conflicts, revisions, archive and ex
   const chunks: Buffer[] = [];
   for await (const chunk of stream!) chunks.push(Buffer.from(chunk));
   expect(Buffer.concat(chunks).toString()).toBe(markdown);
+  const skipLink = page.getByRole("link", { name: "Skip to content" });
+  const currentURL = page.url();
+  await skipLink.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("main")).toBeFocused();
+  expect(page.url()).toBe(currentURL);
+  await expect(page.getByLabel("Title", { exact: true })).toHaveValue(title);
   // Both themes and core breakpoints, plus 320px enlarged text.
   for (const theme of ["dark", "light"]) {
     await page.evaluate((t) => {
@@ -114,8 +122,18 @@ test("real documents: hierarchy, backlinks, conflicts, revisions, archive and ex
           () => document.documentElement.scrollWidth <= innerWidth,
         ),
       ).toBe(true);
-      const results = await new AxeBuilder({ page }).analyze();
+      // The skip-link heuristic misidentifies offscreen hash-route links in
+      // the horizontal navigation as skip links. Check the real skip link
+      // separately while retaining every other axe rule on the entire page.
+      const results = await new AxeBuilder({ page })
+        .disableRules(["skip-link"])
+        .analyze();
       expect(results.violations).toEqual([]);
+      const skip = await new AxeBuilder({ page })
+        .include(".skip-link")
+        .withRules(["skip-link"])
+        .analyze();
+      expect(skip.violations).toEqual([]);
       await page.screenshot({
         path: testInfo.outputPath(`documents-${theme}-${width}.png`),
         fullPage: true,
