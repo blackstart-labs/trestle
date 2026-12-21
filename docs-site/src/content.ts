@@ -64,6 +64,21 @@ export const SECTIONS: DocSection[] = [
     ]
   },
   {
+    id: "release-notes",
+    title: "What's new in v0.3.0",
+    category: "Getting Started",
+    badge: "v0.3.0",
+    summary: "Native hosting, integration credential security, backup and recovery, responsive layouts, and upgrade notes.",
+    metaTitle: "Trestle v0.3.0 Release Notes | Trestle Documentation",
+    metaDescription: "Discover what's new in Trestle v0.3.0 and how to upgrade safely.",
+    keywords: [
+      "release notes",
+      "changelog",
+      "upgrade",
+      "0.3.0"
+    ]
+  },
+  {
     id: "workspaces",
     title: "Workspace Management",
     category: "Workspaces & Teams",
@@ -95,6 +110,24 @@ export const SECTIONS: DocSection[] = [
       "workspace owner",
       "team invites",
       "ownership transfer"
+    ]
+  },
+  {
+    id: "integrations",
+    title: "Chat Integrations & Security",
+    category: "Workspaces & Teams",
+    summary: "Connect Telegram topic threads, Discord and Slack; test notifications, secure saved credentials and rotate keys.",
+    metaTitle: "Chat Integrations & Credential Encryption | Trestle Documentation",
+    metaDescription: "Configure Telegram, Slack and Discord per project and protect credentials with AES-256-GCM.",
+    keywords: [
+      "telegram",
+      "discord",
+      "slack",
+      "webhook",
+      "bot",
+      "AES-256-GCM",
+      "encryption",
+      "key rotation"
     ]
   },
   {
@@ -326,12 +359,11 @@ export const SECTIONS: DocSection[] = [
   },
   {
     id: "self-hosting",
-    title: "Self-Hosting & Docker",
+    title: "Installation & Self-Hosting",
     category: "Deployment",
-    badge: "Docker",
-    summary: "Install Trestle with Docker Compose and connect an HTTPS reverse proxy.",
-    metaTitle: "Self-Hosting & Docker Deployment Guide | Trestle Documentation",
-    metaDescription: "Deploy Trestle with Docker Compose and PostgreSQL, configure HTTPS, and verify a backup before upgrading.",
+    summary: "Compare local, Windows/WSL, Docker Compose, Podman, Linux/macOS native, Android/Termux and production HTTPS options.",
+    metaTitle: "Installation & Self-Hosting Guide | Trestle Documentation",
+    metaDescription: "Install Trestle locally or on a server with Docker, rootless Podman, native PostgreSQL or Android Termux. Configure HTTPS and upgrade safely.",
     keywords: [
       "self-hosting trestle",
       "docker deployment",
@@ -341,7 +373,44 @@ export const SECTIONS: DocSection[] = [
       "homelab project management",
       "production deployment"
     ]
-  }
+  },
+  {
+    id: "native-hosting",
+    title: "Native Hosting & Android",
+    category: "Deployment",
+    badge: "Native",
+    summary: "Run without containers on Linux/macOS; experimental ARM64 Android Termux setup and troubleshooting.",
+    metaTitle: "Native Self-Hosting & Termux Guide | Trestle Documentation",
+    metaDescription: "Install Trestle without Docker using a private PostgreSQL cluster on Linux, macOS, or experimental Android Termux.",
+    keywords: [
+      "termux",
+      "android",
+      "native",
+      "linux",
+      "macos",
+      "postgresql",
+      "no docker"
+    ]
+  },
+  {
+    id: "backups",
+    title: "Backup, Export & Recovery",
+    category: "Deployment",
+    summary: "Export workspace JSON and CSV reports, safely back up PostgreSQL, restore into an isolated database and retain encryption keys.",
+    metaTitle: "Backup, Export & Recovery Guide | Trestle Documentation",
+    metaDescription: "Protect Trestle data with verified PostgreSQL dumps, source and native recovery instructions, and portable exports.",
+    keywords: [
+      "backup",
+      "restore",
+      "export",
+      "import",
+      "json",
+      "csv",
+      "pg_dump",
+      "pg_restore",
+      "recovery"
+    ]
+  },
 ];
 
 export const CATEGORIES = [

@@ -1,6 +1,6 @@
 {
   "name": "trestle-web",
-  "version": "0.2.3",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -16,6 +16,7 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "test:e2e": "playwright test",
+    "test:e2e:docs": "playwright test --config playwright.docs.config.ts",
     "test:e2e:real": "playwright test --config playwright.real.config.ts",
     "build": "vite build"
   },
