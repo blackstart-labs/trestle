@@ -10,7 +10,7 @@ virtualization and Docker Desktop installation are separate prerequisites.
 For a new checkout of the patched fork release:
 
 ```powershell
-git clone --branch v0.3.1 --depth 1 https://github.com/maruf-pfc/trestle.git
+git clone --branch v0.4.0 --depth 1 https://github.com/maruf-pfc/trestle.git
 if ($LASTEXITCODE -eq 0) { Set-Location trestle; .\run.ps1 }
 ```
 

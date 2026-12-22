@@ -534,12 +534,16 @@
 
   {:else if sectionId === "release-notes"}
     <h1>What's new in {version}</h1>
-    <p class="lead">A Windows installer patch with clearer Docker recovery and an existing-PostgreSQL option.</p>
+    <p class="lead">Share only the projects your collaborators need, with a clearer task assignee picker and enforced project permissions.</p>
     <div class="guide-links">
       <a href={source + "/releases"}><strong>Release downloads</strong><span>Check published releases and assets</span></a>
       <a href="#self-hosting"><strong>Upgrade &amp; install</strong><span>Choose the right deployment path</span></a>
     </div>
-    <h2>Windows setup</h2>
+    <h2>Project access</h2>
+    <p>Owners and Admins can give Members and Guests access to the whole workspace or only selected projects. The project checklist can be updated later, and new projects are not automatically shared with restricted members. Server-side authorization applies to project lists, task search, assignment, dependencies, avatars, timers and workspace-wide resources. <a href="#members-roles">See the member access guide.</a></p>
+    <h2>Task assignee avatars</h2>
+    <p>The task composer now shows selected members' profile images, with initials as a fallback. Only members eligible for the current project appear in its assignee picker.</p>
+    <h2>From v0.3.1: Windows setup</h2>
     <p>The runner now checks the WinGet exit status, discovers Docker Desktop in both per-user and machine installations, preserves portable tool paths, and reuses a ready Podman engine. When Docker cannot be installed, use an existing PostgreSQL database with <code>-ExternalDatabase</code>. See <a href="#self-hosting">Windows installation</a>.</p>
     <h2>From v0.3.0: integration security</h2>
     <p>Optional AES-256-GCM encryption protects stored provider credentials using an instance key. Existing encrypted credentials fail closed if the key is missing or incorrect. The offline command encrypts legacy credentials and supports atomic key rotation. Manual notification tests are rate-limited in PostgreSQL across app processes, and stale Telegram topic deliveries cannot overwrite newer settings.</p>
@@ -551,7 +555,8 @@
     <h2>Before upgrading</h2>
     <ol>
       <li>Make and verify a full PostgreSQL backup and keep the exact prior release or image digest.</li>
-      <li>Apply the new forward migrations before serving traffic.</li>
+      <li>Apply the new forward migration before serving traffic. Existing members retain whole-workspace access; use Members to grant specific project access when appropriate.</li>
+      <li>Revoking project access preserves historical assignments and logged time but discards active unlogged timers for inaccessible projects. Legacy dependency activity without project identifiers is hidden from restricted users.</li>
       <li>For existing integrations, <a href="#integrations">configure and protect credentials</a> using the offline command; encryption is not retroactive.</li>
       <li>Verify sign-in, data and provider test messages. Retain matching encryption keys securely for each backup.</li>
     </ol>

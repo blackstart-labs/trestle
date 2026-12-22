@@ -208,8 +208,8 @@
     <section class="release-strip" aria-labelledby="release-title">
       <div>
         <p class="release-version">v{packageInfo.version}</p>
-        <h2 id="release-title">A stronger foundation.</h2>
-        <p>Native hosting, safer integrations, database recovery, and better small-screen workflows.</p>
+        <h2 id="release-title">Share the right projects.</h2>
+        <p>Give collaborators the right project access, and see who owns the work at a glance.</p>
       </div>
       <a class="secondary-button" href="#release-notes" onclick={(event) => follow(event, "release-notes")}>Read release notes <span aria-hidden="true">→</span></a>
     </section>

@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
 const sections = [
-  ["release-notes", "What's new in v0.3.1"],
+  ["release-notes", "What's new in v0.4.0"],
   ["self-hosting", "Installation & Self-Hosting"],
   ["native-hosting", "Native Hosting & Android"],
   ["integrations", "Chat Integrations & Security"],
@@ -192,6 +192,23 @@ test("guide screenshots and access guidance match the product", async ({
     ),
   ).toBeVisible();
   await expect(
-    page.getByText("Read-only access to Workspace content.", { exact: false }),
+    page.getByText(
+      "View accessible content and post comments, but cannot edit tasks.",
+      { exact: true },
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Access scope" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Whole workspace:", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Specific projects:", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Newly created projects are not shared automatically.", {
+      exact: false,
+    }),
   ).toBeVisible();
 });

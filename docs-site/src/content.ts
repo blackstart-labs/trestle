@@ -64,17 +64,17 @@ export const SECTIONS: DocSection[] = [
   },
   {
     id: "release-notes",
-    title: "What's new in v0.3.1",
+    title: "What's new in v0.4.0",
     category: "Getting Started",
-    badge: "v0.3.1",
-    summary: "Windows setup recovery, Docker-free PostgreSQL, dependency security and upgrade notes.",
-    metaTitle: "Trestle v0.3.1 Release Notes | Trestle Documentation",
-    metaDescription: "Discover what's new in Trestle v0.3.1 and how to upgrade safely.",
+    badge: "v0.4.0",
+    summary: "Project-only member access, secure assignment, profile avatars and safe database upgrades.",
+    metaTitle: "Trestle v0.4.0 Release Notes | Trestle Documentation",
+    metaDescription: "Discover what's new in Trestle v0.4.0 and how to upgrade safely.",
     keywords: [
       "release notes",
       "changelog",
       "upgrade",
-      "0.3.1"
+      "0.4.0"
     ]
   },
   {

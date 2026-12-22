@@ -2593,7 +2593,10 @@
     gap: 0.35rem;
     font-size: var(--text-small);
     color: var(--text-secondary);
-    white-space: nowrap;
+    flex-wrap: wrap;
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
     font-variant-numeric: tabular-nums;
   }
 
@@ -2969,6 +2972,25 @@
 
     .board-col {
       max-height: none;
+    }
+  }
+
+  @container (max-width: 23rem) {
+    .task-row {
+      grid-template-areas:
+        "open open"
+        "priority people"
+        "due due"
+        "controls controls";
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .cell-due {
+      padding-left: var(--space-3);
+    }
+
+    .cell-people {
+      justify-content: flex-end;
     }
   }
 </style>

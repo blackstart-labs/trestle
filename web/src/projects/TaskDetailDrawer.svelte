@@ -2291,6 +2291,8 @@
 
   .drawer-main {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
     align-content: start;
     gap: var(--space-8);
     padding: var(--space-6) var(--space-8) var(--space-10);
@@ -2301,6 +2303,8 @@
   /* The task reads like a document, not a form. */
   .doc {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
     gap: var(--space-2);
   }
 
@@ -2388,6 +2392,8 @@
 
   .block {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
     gap: var(--space-3);
   }
 
@@ -2785,6 +2791,8 @@
   /* ── Properties ──────────────────────────────────────────────── */
   .drawer-sidebar {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
     align-content: start;
     gap: var(--space-6);
     padding: var(--space-5) var(--space-5) var(--space-8);
@@ -3090,6 +3098,13 @@
 
     .drawer-header {
       padding-left: var(--space-3);
+      flex-wrap: wrap;
+    }
+
+    .header-actions {
+      margin-inline-start: auto;
+      flex-wrap: wrap;
+      max-width: 100%;
     }
 
     .step-count,
@@ -3100,7 +3115,25 @@
     }
 
     .title-input {
+      width: 100%;
+      margin: 0;
       font-size: 1.3125rem;
+    }
+
+    .time-field-desc {
+      min-width: min(10rem, 100%);
+    }
+
+    .time-log-meta {
+      min-width: 0;
+      flex-wrap: wrap;
+    }
+
+    .time-log-row,
+    .block-head,
+    .save-bar,
+    .add-row {
+      flex-wrap: wrap;
     }
   }
 </style>

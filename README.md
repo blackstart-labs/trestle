@@ -50,7 +50,7 @@ The Go (`net/http`) backend embeds a Svelte 5 frontend in a single application b
 
 ## Quickstart
 
-Use the runner for local development or personal hosting. The runner checks prerequisites and ports, launches PostgreSQL, applies migrations, and bootstraps the first account. Clone the appropriate source: the official project is Blackstart Labs; v0.3.1 is currently available in the [maruf-pfc fork](https://github.com/maruf-pfc/trestle/releases/tag/v0.3.1). The fork source/binary release is separate from the official container release.
+Use the runner for local development or personal hosting. The runner checks prerequisites and ports, launches PostgreSQL, applies migrations, and bootstraps the first account. Clone the appropriate source: the official project is Blackstart Labs; v0.4.0 is the release documented here; check availability in the [maruf-pfc fork](https://github.com/maruf-pfc/trestle/releases/tag/v0.4.0). The fork source/binary release is separate from the official container release.
 
 ### Linux / macOS / WSL
 ```bash
@@ -61,7 +61,7 @@ For the exact fork release referenced by this documentation, check out its tag
 instead of the official repository:
 
 ```bash
-git clone --branch v0.3.1 --depth 1 https://github.com/maruf-pfc/trestle.git
+git clone --branch v0.4.0 --depth 1 https://github.com/maruf-pfc/trestle.git
 cd trestle
 ```
 
@@ -81,7 +81,7 @@ installer if neither is installed.
 For a **new checkout** of the patched fork release:
 
 ```powershell
-git clone --branch v0.3.1 --depth 1 https://github.com/maruf-pfc/trestle.git
+git clone --branch v0.4.0 --depth 1 https://github.com/maruf-pfc/trestle.git
 if ($LASTEXITCODE -eq 0) { Set-Location trestle; .\run.ps1 }
 ```
 
@@ -99,7 +99,7 @@ Access the app at **`http://127.0.0.1:3000`** with the credentials supplied duri
 
 Stop the local stack with `./run.sh stop` (or `.\run.ps1 stop` on Windows). For native mode, use `./run-native.sh stop`.
 
-The [v0.3.1 fork release](https://github.com/maruf-pfc/trestle/releases/tag/v0.3.1) also provides a checksummed Linux AMD64 application binary and source archives. It requires PostgreSQL; see the [installation guide](https://tresstle.vercel.app/#self-hosting).
+When published, the [v0.4.0 fork release](https://github.com/maruf-pfc/trestle/releases/tag/v0.4.0) also provides a checksummed Linux AMD64 application binary and source archives. It requires PostgreSQL; see the [installation guide](https://tresstle.vercel.app/#self-hosting).
 
 ---
 
