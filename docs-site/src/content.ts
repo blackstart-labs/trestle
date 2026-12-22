@@ -64,17 +64,17 @@ export const SECTIONS: DocSection[] = [
   },
   {
     id: "release-notes",
-    title: "What's new in v0.3.0",
+    title: "What's new in v0.4.0",
     category: "Getting Started",
-    badge: "v0.3.0",
-    summary: "Native hosting, integration credential security, backup and recovery, responsive layouts, and upgrade notes.",
-    metaTitle: "Trestle v0.3.0 Release Notes | Trestle Documentation",
-    metaDescription: "Discover what's new in Trestle v0.3.0 and how to upgrade safely.",
+    badge: "v0.4.0",
+    summary: "Project-only member access, secure assignment, profile avatars and safe database upgrades.",
+    metaTitle: "Trestle v0.4.0 Release Notes | Trestle Documentation",
+    metaDescription: "Discover what's new in Trestle v0.4.0 and how to upgrade safely.",
     keywords: [
       "release notes",
       "changelog",
       "upgrade",
-      "0.3.0"
+      "0.4.0"
     ]
   },
   {
@@ -98,15 +98,17 @@ export const SECTIONS: DocSection[] = [
     title: "Members, Roles & Access",
     category: "Workspaces & Teams",
     badge: "Roles",
-    summary: "Managing team members, permission tiers (Owner, Admin, Member, Guest), and ownership transfer.",
+    summary: "Manage member roles, whole-workspace and selected-project access, and ownership transfer.",
     metaTitle: "Team Members, Permission Tiers & Role Access | Trestle Documentation",
-    metaDescription: "Detailed guide to Trestle's role-based access control (RBAC). Configure Owner, Admin, Member, and Guest permission tiers and add existing instance users.",
+    metaDescription: "Detailed guide to Trestle's role-based access control (RBAC). Configure roles, grant access to the whole workspace or specific projects, and manage existing instance users.",
     keywords: [
       "workspace members",
       "role based access control",
       "rbac",
       "permission tiers",
       "workspace owner",
+      "project access",
+      "project-only members",
       "add existing users",
       "ownership transfer"
     ]

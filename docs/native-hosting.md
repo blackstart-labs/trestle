@@ -10,7 +10,7 @@ desktop machines, low-resource installations and Android/Termux.
 | --- | --- |
 | Linux | `./run.sh` (containers), or `./run-native.sh` (native PostgreSQL) |
 | macOS | `./run.sh` with Docker Desktop, or native PostgreSQL |
-| Windows | `run.cmd` / `run.ps1` with Docker Desktop; WSL can use the Linux instructions |
+| Windows | [`run.ps1` with Docker Desktop or an existing PostgreSQL server](windows-setup.md); WSL can use the Linux instructions |
 | Linux VPS / home server | [Docker Compose or rootless Podman](operations.md) with TLS |
 | Android ARM64 with Termux | Native setup below (experimental until tested on a physical device) |
 

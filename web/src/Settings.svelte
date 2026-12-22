@@ -38,6 +38,8 @@
     ondomainedit?: (dirty: boolean) => void;
   } = $props();
 
+  const projectRestricted = $derived(workspace?.access_scope === "projects");
+
   async function focusHeading(targetSection: string) {
     await tick();
     const headingId =
@@ -87,7 +89,7 @@
         onclick={(e) => handleTabClick(e, "profile")}>Profile</a
       >
     {/if}
-    {#if workspace}
+    {#if workspace && !projectRestricted}
       <a
         href="#workspace"
         aria-current={section === "workspace" ? "page" : undefined}
@@ -106,11 +108,13 @@
         : undefined}
       onclick={(e) => handleTabClick(e, "appearance")}>Appearance</a
     >
-    <a
-      href="#integration"
-      aria-current={section === "integration" ? "page" : undefined}
-      onclick={(e) => handleTabClick(e, "integration")}>Integration</a
-    >
+    {#if !projectRestricted}
+      <a
+        href="#integration"
+        aria-current={section === "integration" ? "page" : undefined}
+        onclick={(e) => handleTabClick(e, "integration")}>Integration</a
+      >
+    {/if}
     {#if signedIn && user?.instance_operator}
       <a
         href="#domains"
@@ -124,6 +128,10 @@
     <div class="settings-single">
       <ProfileSettings {user} {onuserupdated} />
     </div>
+  {:else if projectRestricted && (section === "workspace" || section === "integration")}
+    <Feedback
+      >Workspace settings are not available with project-only access.</Feedback
+    >
   {:else if section === "workspace" && workspace}
     <div class="settings-single">
       {#key workspace.id}<WorkspaceSettings

@@ -14,6 +14,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/maruf-pfc/trestle/internal/identity"
 	"github.com/maruf-pfc/trestle/internal/projects"
 )
 
@@ -372,6 +373,15 @@ func (s *Server) listProjects(w http.ResponseWriter, r *http.Request, session *A
 		internal(w, "failed to list projects", err)
 		return
 	}
+	if access := requestAccess(r); access.Scope == identity.AccessProjects {
+		visible := make([]projects.Project, 0, len(list))
+		for _, project := range list {
+			if access.Allows(project.ID) {
+				visible = append(visible, project)
+			}
+		}
+		list = visible
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"projects": mapSlice(list, toProject)})
 }
 
@@ -680,7 +690,14 @@ func (s *Server) searchWorkspaceTasks(w http.ResponseWriter, r *http.Request, se
 		}
 		limit = n
 	}
-	tasks, err := projects.SearchWorkspaceTasks(r.Context(), s.Pool, ids[0], query, limit)
+	access := requestAccess(r)
+	var tasks []projects.Task
+	var err error
+	if access.Scope == identity.AccessProjects {
+		tasks, err = projects.SearchGrantedTasks(r.Context(), s.Pool, ids[0], query, limit, access.ProjectIDs)
+	} else {
+		tasks, err = projects.SearchWorkspaceTasks(r.Context(), s.Pool, ids[0], query, limit)
+	}
 	if err != nil {
 		internal(w, "failed to search tasks", err)
 		return
@@ -1131,6 +1148,23 @@ func (s *Server) listActivity(w http.ResponseWriter, r *http.Request, session *A
 	if err != nil {
 		storeError(w, err, "failed to list task activities", "")
 		return
+	}
+	// Older dependency activity stored related task titles without a project
+	// identifier. Do not disclose those snapshots to restricted members.
+	if access := requestAccess(r); access.Scope == identity.AccessProjects {
+		visible := make([]projects.TaskActivity, 0, len(list))
+		for _, a := range list {
+			if strings.HasPrefix(a.Action, "dependency.") {
+				var details struct {
+					ProjectID uuid.UUID `json:"project_id"`
+				}
+				if json.Unmarshal(a.Details, &details) != nil || details.ProjectID == uuid.Nil || !access.Allows(details.ProjectID) {
+					continue
+				}
+			}
+			visible = append(visible, a)
+		}
+		list = visible
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"activities": mapSlice(list, func(a projects.TaskActivity) activityItem {
 		return activityItem{a.ID.String(), a.WorkspaceID.String(), a.TaskID.String(), idPtr(a.ActorID), a.ActorName, a.Action, a.Details, ts(a.CreatedAt)}

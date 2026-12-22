@@ -113,7 +113,8 @@ test("populated workspace screens reflow on phones, landscape, tablet and deskto
     title: long + " with long details",
     description: "A long unbroken reference: " + "abcdefghijklmn".repeat(14),
     priority: "high",
-    due_date: new Date().toISOString().slice(0, 10),
+    // Deliberately overdue in every time zone to exercise the warning badge.
+    due_date: new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10),
   });
   await post(`/projects/${project.id}/tasks/${task.id}/time-logs`, {
     hours: 1.5,

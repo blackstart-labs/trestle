@@ -154,7 +154,7 @@ func Save(ctx context.Context, pool *pgxpool.Pool, actor, ws, id uuid.UUID, in I
 	}
 	if in.OwnerID != nil {
 		var exists bool
-		e = tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM workspace_members WHERE workspace_id=$1 AND user_id=$2)", ws, *in.OwnerID).Scan(&exists)
+		e = tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM workspace_memberships WHERE workspace_id=$1 AND user_id=$2 AND access_scope='workspace')", ws, *in.OwnerID).Scan(&exists)
 		if e != nil {
 			return Item{}, e
 		}

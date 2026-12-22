@@ -46,8 +46,7 @@ Basic time logging is implemented: task-scoped manual hours, notes, dates and a
 server-authoritative running timer with one active timer per user, idempotent
 stops, pause/resume and cross-tab/device reload. Date/project/member time reports
 and CSV timesheets are available. Customers, work Activities, rates and billing
-are not implemented. Project-level
-membership/private visibility and invitations are also not implemented.
+are not implemented. Project access grants restrict individual Members and Guests to selected projects, including task search and assignment; Owners and Admins retain whole-workspace access. Invitation links are not implemented.
 
 Task Dependencies are implemented: directed blocks/blocked-by links between
 tasks in one Workspace, including across Projects, with duplicate and cycle

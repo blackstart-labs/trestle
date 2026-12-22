@@ -36,7 +36,7 @@ This document defines Trestle's security architecture, trust boundaries, access 
 - **Workspace Owner**: Has full administrative authority over a workspace, including member management and ownership transfer. Billing is not implemented.
 - **Workspace Admin**: Can manage projects, members, and project integrations, but cannot remove/demote the owner or transfer ownership.
 - **Workspace Member / Contributor**: Can view and create tasks, participate in discussions, update assigned work, and view projects in their workspace.
-- **Workspace Guest / Viewer**: Workspace-wide reader who may participate in task comments. Private-project grants are not implemented.
+- **Workspace Guest / Viewer**: Reader who may participate in task comments within their access scope.
 - **Untrusted Caller**: Any unauthenticated network client submitting HTTP requests to the public listener.
 
 ---
@@ -66,18 +66,21 @@ This document defines Trestle's security architecture, trust boundaries, access 
 
 ## 3. Permissions & RBAC Matrix
 
+Roles define actions; access scope defines resources. Owners and admins always have whole-workspace access. Members and guests can have whole-workspace access or explicit project grants. The matrix below applies only to resources visible within the effective scope; project-only members cannot access workspace-wide content, reporting, member management or settings.
+
 | Operation | Workspace Owner | Workspace Admin | Workspace Member | Workspace Guest |
 | --- | :---: | :---: | :---: | :---: |
 | Transfer workspace ownership | **Yes** (Owner only) | No | No | No |
 | Delete workspace | Not implemented | Not implemented | Not implemented | Not implemented |
+| Update member access scope | **Yes** | **Yes** (cannot edit owner) | No | No |
 | Add / remove workspace members | **Yes** | **Yes** (cannot demote owner) | No | No |
 | Create / archive projects | **Yes** | **Yes** | No | No |
 | Configure project integrations | **Yes** | **Yes** | No | No |
 | Manage custom statuses | **Yes** | **Yes** | No | No |
 | Manage milestones | **Yes** | **Yes** | **Yes** | No |
 | Create / edit tasks | **Yes** | **Yes** | **Yes** | No |
-| View tasks & project contents | **Yes** | **Yes** | **Yes** | Workspace-wide |
-| Add comments | **Yes** | **Yes** | **Yes** | Workspace-wide |
+| View tasks & project contents | **Yes** | **Yes** | **Yes** | Within scope |
+| Add comments | **Yes** | **Yes** | **Yes** | Within scope |
 | Delete own comments | **Yes** | **Yes** | **Yes** | **Yes** |
 | Delete any comment | **Yes** | **Yes** | No | No |
 | Revoke own sessions | **Yes** | **Yes** | **Yes** | **Yes** |
@@ -88,7 +91,8 @@ This document defines Trestle's security architecture, trust boundaries, access 
 
 1. **Workspace Scoping**: Every database lookup, insertion, update, and deletion is constrained by `workspace_id`.
 2. **Concealed 404s**: Probing IDs from another tenant returns `404 Not Found`, identical to non-existent IDs. `403 Forbidden` is only used when the resource's existence within the user's workspace is known but the action exceeds role permissions.
-3. **Task Key Uniqueness**: Sequential task numbering (`project.task_counter`) is updated atomically in transactions, scoped strictly to the parent project.
+3. **Project Grant Isolation**: Authenticated workspace routes check current membership and explicit project grants server-side. Restricted listings/search are filtered, new assignments require eligible project membership, cross-project dependencies cannot expose inaccessible tasks (legacy dependency activity without a project identifier is hidden for restricted members), and timer actions recheck access. Composite foreign keys prevent grants crossing workspace boundaries. Revoking project access discards unlogged active timers without deleting historical work.
+4. **Task Key Uniqueness**: Sequential task numbering (`project.task_counter`) is updated atomically in transactions, scoped strictly to the parent project.
 
 ---
 
@@ -118,6 +122,6 @@ Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'
 
 ## Document and upload boundaries
 
-Documents are private to the Workspace; guests can read/export but cannot mutate. Owner/admin roles archive and restore. Any non-guest may create/edit active pages. Every save checks the supplied version; conflicting saves return 409. History and backlinks use the same Workspace scope. Content is portable Markdown, rendered by the existing sanitizer; raw HTML and external images are not executed or fetched. UUID links to other Workspaces are never resolved into backlinks. No public document sharing is implemented.
+Documents are private to whole-workspace members; whole-workspace guests can read/export but cannot mutate. Project-only members cannot access Workspace documents. Owner/admin roles archive and restore. Any non-guest may create/edit active pages. Every save checks the supplied version; conflicting saves return 409. History and backlinks use the same Workspace scope. Content is portable Markdown, rendered by the existing sanitizer; raw HTML and external images are not executed or fetched. UUID links to other Workspaces are never resolved into backlinks. No public document sharing is implemented.
 
-Uploads are bounded before multipart parsing, temporary parts are cleaned up, and MIME types are determined from bytes rather than trusted request metadata. SVG is limited to passive geometry with a strict element/attribute allowlist; scripts, links, external resources, styles and DTDs are rejected. Protected Workspace/Project/user-avatar image responses use private/no-store cache policy. User avatars require a session and either the same user or current shared Workspace membership. Existing stored images are not retroactively rewritten. Integration secrets are write-only in the API. With `TRESTLE_INTEGRATION_KEY` configured, new credentials are encrypted with AES-256-GCM, a fresh random nonce and associated data binding the Workspace, Project and provider. Existing plaintext rows remain readable until an operator runs `protectintegrations`. Missing/wrong keys or invalid ciphertext fail closed; the API will not overwrite an encrypted row with plaintext. The offline command encrypts legacy rows and can rotate keys atomically. Protect the database, application host, provider account and key independently; this does not protect against a compromised application, or remove plaintext already present in old backups/WAL. See [operations](operations.md#protect-integration-credentials).
+Uploads are bounded before multipart parsing, temporary parts are cleaned up, and MIME types are determined from bytes rather than trusted request metadata. SVG is limited to passive geometry with a strict element/attribute allowlist; scripts, links, external resources, styles and DTDs are rejected. Protected Workspace/Project/user-avatar image responses use private/no-store cache policy. User avatars require a session and either the same user, whole-workspace membership in a shared Workspace, or a currently shared project grant. Existing stored images are not retroactively rewritten. Integration secrets are write-only in the API. With `TRESTLE_INTEGRATION_KEY` configured, new credentials are encrypted with AES-256-GCM, a fresh random nonce and associated data binding the Workspace, Project and provider. Existing plaintext rows remain readable until an operator runs `protectintegrations`. Missing/wrong keys or invalid ciphertext fail closed; the API will not overwrite an encrypted row with plaintext. The offline command encrypts legacy rows and can rotate keys atomically. Protect the database, application host, provider account and key independently; this does not protect against a compromised application, or remove plaintext already present in old backups/WAL. See [operations](operations.md#protect-integration-credentials).

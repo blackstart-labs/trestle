@@ -134,26 +134,35 @@
         </tr>
         <tr>
           <td><strong>Guest</strong></td>
-          <td>Read-only access to Workspace content. Project-level private visibility and public sharing are not implemented.</td>
+          <td>View accessible content and post comments, but cannot edit tasks.</td>
           <td>Clients, external contractors, stakeholders.</td>
         </tr>
       </tbody>
     </table>
+
+    <h2>Access scope</h2>
+    <p>Role determines what a person can do; access determines where they can do it.</p>
+    <ul>
+      <li><strong>Whole workspace:</strong> Access to all current and future projects and workspace features permitted by their role.</li>
+      <li><strong>Specific projects:</strong> Select one or more projects for a Member or Guest. They see only those projects, their tasks, eligible assignees, and matching search results. Workspace-wide member lists, planning, reports, documents, boards and settings are unavailable. Newly created projects are not shared automatically.</li>
+    </ul>
+    <p>Owners and Admins always have whole-workspace access. Change a member's scope using the access control in their People row. Remove a project from the checklist to revoke access, or clear all projects to suspend their project access without removing their membership. Existing task assignments and logged time are retained; any active timer in a revoked project is discarded. Existing members retain their original whole-workspace access after upgrading.</p>
 
     <h2>Adding Team Members</h2>
     <ol>
       <li>Ask the instance operator to provision the user with <code>trestle adduser</code> if they do not have an account.</li>
       <li>Open <strong>Members</strong> in the Workspace navigation as an Owner or Admin.</li>
       <li>In <strong>Add a member</strong>, enter the existing username and select a role.</li>
-      <li>Click <strong>Add to workspace</strong>. The user can then access the Workspace.</li>
+      <li>Choose <strong>Whole workspace</strong> or <strong>Specific projects</strong>. For specific access, check the projects to share.</li>
+      <li>Click <strong>Add to workspace</strong>. The user can then access the selected scope.</li>
     </ol>
-    <p>Invitation links and email invitations are not implemented. Do not add users who should not be able to read Workspace content.</p>
+    <p>Invitation links and email invitations are not implemented. Use specific-project access when sharing work with external collaborators.</p>
 
     <h2>Ownership Transfer</h2>
     <p>A workspace has exactly one Owner. To transfer ownership:</p>
     <ul>
       <li>Open <strong>Members</strong> as the current Owner.</li>
-      <li>Choose <strong>Transfer ownership</strong> and select the new owner.</li>
+      <li>Choose <strong>Transfer ownership</strong> and select a member with whole-workspace access.</li>
       <li>Confirm your password. Ownership is transferred atomically and your role becomes Admin.</li>
     </ul>
 
@@ -525,22 +534,29 @@
 
   {:else if sectionId === "release-notes"}
     <h1>What's new in {version}</h1>
-    <p class="lead">Safer integrations, more ways to run Trestle, and a better mobile experience.</p>
+    <p class="lead">Share only the projects your collaborators need, with a clearer task assignee picker and enforced project permissions.</p>
     <div class="guide-links">
       <a href={source + "/releases"}><strong>Release downloads</strong><span>Check published releases and assets</span></a>
       <a href="#self-hosting"><strong>Upgrade &amp; install</strong><span>Choose the right deployment path</span></a>
     </div>
-    <h2>Integration security</h2>
-    <p>New optional AES-256-GCM encryption protects stored provider credentials using an instance key. Existing encrypted credentials fail closed if the key is missing or incorrect. The offline command encrypts legacy credentials and supports atomic key rotation. Manual notification tests are rate-limited in PostgreSQL across app processes, and stale Telegram topic deliveries cannot overwrite newer settings.</p>
+    <h2>Project access</h2>
+    <p>Owners and Admins can give Members and Guests access to the whole workspace or only selected projects. The project checklist can be updated later, and new projects are not automatically shared with restricted members. Server-side authorization applies to project lists, task search, assignment, dependencies, avatars, timers and workspace-wide resources. <a href="#members-roles">See the member access guide.</a></p>
+    <h2>Task assignee avatars</h2>
+    <p>The task composer now shows selected members' profile images, with initials as a fallback. Only members eligible for the current project appear in its assignee picker.</p>
+    <h2>From v0.3.1: Windows setup</h2>
+    <p>The runner now checks the WinGet exit status, discovers Docker Desktop in both per-user and machine installations, preserves portable tool paths, and reuses a ready Podman engine. When Docker cannot be installed, use an existing PostgreSQL database with <code>-ExternalDatabase</code>. See <a href="#self-hosting">Windows installation</a>.</p>
+    <h2>From v0.3.0: integration security</h2>
+    <p>Optional AES-256-GCM encryption protects stored provider credentials using an instance key. Existing encrypted credentials fail closed if the key is missing or incorrect. The offline command encrypts legacy credentials and supports atomic key rotation. Manual notification tests are rate-limited in PostgreSQL across app processes, and stale Telegram topic deliveries cannot overwrite newer settings.</p>
     <h2>Native self-hosting and recovery</h2>
     <p>Run a private PostgreSQL cluster without Docker on Linux or macOS. The runner handles migrations, initial setup, backups and restore to an isolated database. Android ARM64 via Termux is experimental. <a href="#native-hosting">Read the native setup guide.</a></p>
     <h2>Mobile and accessibility</h2>
     <p>Responsive navigation keeps the current section visible, while calendars, dropdowns, the knowledge graph and image upload controls fit narrow windows. Document contrast and keyboard skip-to-content behavior are improved. The existing light, dark and accent color system is unchanged.</p>
-    <p>Local browser checks covered 19 populated views, phone portrait and landscape, tablet, desktop and 320px with 200% text in both themes. Physical Android, iOS/Safari, macOS and Windows testing remains pending.</p>
+    <p>Local browser checks covered 19 populated views, phone portrait and landscape, tablet, desktop and 320px with 200% text in both themes. Physical Android, iOS/Safari and macOS testing remains pending. Windows runner behavior is covered by automated regression tests; real Docker Desktop installation depends on the host.</p>
     <h2>Before upgrading</h2>
     <ol>
       <li>Make and verify a full PostgreSQL backup and keep the exact prior release or image digest.</li>
-      <li>Apply the new forward migrations before serving traffic.</li>
+      <li>Apply the new forward migration before serving traffic. Existing members retain whole-workspace access; use Members to grant specific project access when appropriate.</li>
+      <li>Revoking project access preserves historical assignments and logged time but discards active unlogged timers for inaccessible projects. Legacy dependency activity without project identifiers is hidden from restricted users.</li>
       <li>For existing integrations, <a href="#integrations">configure and protect credentials</a> using the offline command; encryption is not retroactive.</li>
       <li>Verify sign-in, data and provider test messages. Retain matching encryption keys securely for each backup.</li>
     </ol>
@@ -592,11 +608,17 @@ docker compose -p trestle-production up -d --wait app`} />
 cd trestle
 ./run.sh`} />
     <h2>Windows (PowerShell)</h2>
-    <p>Use Docker Desktop and PowerShell, or WSL with the Linux instructions. Run the launcher:</p>
-    <CodeBlock lang="powershell" code={`git clone ${source}.git
-cd trestle
-.\\run.ps1`} />
-    <p>Follow first-time setup, then open <a href="http://127.0.0.1:3000">http://127.0.0.1:3000</a> on the hosting device. The launcher checks dependencies, database readiness, migrations and bootstrap.</p>
+    <p>Run PowerShell as your normal Windows user. Install Git and ensure your device meets the <a href="https://docs.docker.com/desktop/setup/install/windows-install/">Docker Desktop system requirements</a>. WSL users can also follow the Linux instructions. For a new checkout:</p>
+    <CodeBlock lang="powershell" code={`git clone --branch ${version} --depth 1 ${source}.git
+if ($LASTEXITCODE -eq 0) { Set-Location trestle; .\\run.ps1 }`} />
+    <p>Already cloned? Open the existing directory, check <code>git status</code>, update with <code>git pull --ff-only</code> if appropriate, then run <code>.\run.ps1</code>. Do not clone into a non-empty folder again.</p>
+    <h3>Docker Desktop installation failed</h3>
+    <p>Check the actual WinGet error with <code>winget --open-logs</code>. Use <code>wsl --status</code> and <code>wsl --update</code> to check WSL 2. If WSL is not installed, follow the <a href="https://learn.microsoft.com/windows/wsl/install">Microsoft WSL instructions</a>. Restart only when Windows or the installer requires it. If WinGet cannot install Docker, use Docker's official installer in per-user mode, open Docker Desktop, complete the first-run prompts, and verify <code>docker info</code> and <code>docker compose version</code> before retrying.</p>
+    <h3>Use PostgreSQL without Docker</h3>
+    <p>Create a dedicated PostgreSQL database and role on an existing server. Put its encoded connection URL in <code>DATABASE_URL</code> in the checkout's <code>.env</code> (or set it in your PowerShell session if not configured in that file), then run:</p>
+    <CodeBlock lang="powershell" code={`.\\run.ps1 -ExternalDatabase`} />
+    <p>The runner retains the external database choice and does not install Docker or manage that server's password or lifecycle. Read the <a href={source + "/blob/main/docs/windows-setup.md"}>Windows setup guide</a> for troubleshooting.</p>
+    <p>Follow first-time setup, then open <a href="http://127.0.0.1:3000">http://127.0.0.1:3000</a> on the hosting device. The launcher checks dependencies, applies migrations and bootstraps the first account.</p>
     <h2>Production: Docker Compose or rootless Podman</h2>
     <p>The official release installer requires a published release containing the verified deployment bundle, checksum, image digest and installer. Check the official releases before using this command:</p>
     <CodeBlock lang="bash" code={`installer=$(curl -fsSL --proto '=https' --proto-redir '=https' ${upstream}/releases/latest/download/trestle-install.sh) && bash -c "$installer"`} />
@@ -608,7 +630,7 @@ cd trestle
     <h1>Native Hosting &amp; Android</h1>
     <p class="lead">Run Trestle directly on your device with no Docker and no system-wide PostgreSQL service.</p>
     <h2>Linux or macOS</h2>
-    <p>Install Git, Bash, OpenSSL, PostgreSQL 18 server and client tools, and the Go/Node/npm versions required by the checkout. PostgreSQL tools must be on PATH. The v0.3.0 source requires Go 1.27.5 or compatible patched tooling, Node 24.21+ within major 24 and npm 11.19+ within major 11. Run as a regular user.</p>
+    <p>Install Git, Bash, OpenSSL, PostgreSQL 18 server and client tools, and the Go/Node/npm versions required by the checkout. PostgreSQL tools must be on PATH. The current source requires Go 1.27.5 or compatible patched tooling, Node 24.21+ within major 24 and npm 11.19+ within major 11. Run as a regular user.</p>
     <CodeBlock lang="bash" code={`git clone ${source}.git
 cd trestle
 go version

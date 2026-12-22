@@ -596,6 +596,18 @@ func SearchWorkspaceTasks(ctx context.Context, db Querier, workspaceID uuid.UUID
 		ORDER BY t.updated_at DESC, t.task_number DESC LIMIT $3`, workspaceID, query, limit)
 }
 
+// SearchGrantedTasks applies the grant filter before sorting or limiting results.
+func SearchGrantedTasks(ctx context.Context, db Querier, workspaceID uuid.UUID, query string, limit int64, projectIDs []uuid.UUID) ([]Task, error) {
+	if len(projectIDs) == 0 {
+		return []Task{}, nil
+	}
+	return queryTasks(ctx, db, `WHERE t.workspace_id = $1 AND p.archived_at IS NULL
+		AND t.project_id = ANY($4::uuid[])
+		AND ($2 = '' OR strpos(lower(t.title), lower($2)) > 0
+		    OR strpos(lower(p.key || '-' || t.task_number::text), lower($2)) > 0)
+		ORDER BY t.updated_at DESC, t.task_number DESC LIMIT $3`, workspaceID, strings.TrimSpace(query), min(max(limit, 1), 50), projectIDs)
+}
+
 // GetTask returns ErrNotFound when the task is not in the project and workspace.
 func GetTask(ctx context.Context, db Querier, workspaceID, projectID, taskID uuid.UUID) (Task, error) {
 	tasks, err := queryTasks(ctx, db, "WHERE t.id = $1 AND t.project_id = $2 AND t.workspace_id = $3", taskID, projectID, workspaceID)
@@ -823,7 +835,10 @@ func AssignUser(ctx context.Context, db Querier, actorID *uuid.UUID, workspaceID
 	if err := db.QueryRow(ctx, `SELECT u.username, u.display_name, (u.avatar_data IS NOT NULL)
 		FROM workspace_memberships wm
 		JOIN users u ON u.id = wm.user_id
-		WHERE wm.workspace_id = $1 AND wm.user_id = $2 AND u.disabled_at IS NULL`, workspaceID, userID).Scan(&a.Username, &a.DisplayName, &hasAvatar); err != nil {
+		WHERE wm.workspace_id = $1 AND wm.user_id = $2 AND u.disabled_at IS NULL
+		  AND (wm.access_scope='workspace' OR EXISTS (
+		      SELECT 1 FROM workspace_project_access pa WHERE pa.workspace_id=wm.workspace_id
+		      AND pa.user_id=wm.user_id AND pa.project_id=$3))`, workspaceID, userID, projectID).Scan(&a.Username, &a.DisplayName, &hasAvatar); err != nil {
 		return TaskAssignee{}, mapErr(err)
 	}
 	if hasAvatar {

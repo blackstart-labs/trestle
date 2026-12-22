@@ -35,7 +35,7 @@ The Go (`net/http`) backend embeds a Svelte 5 frontend in a single application b
 
 ## Features
 
-- **Workspaces and roles:** Isolated Workspaces with Owner, Admin, Member and Guest access. Guests have read-only Workspace access; private projects and invitation links are not implemented.
+- **Workspaces and roles:** Isolated Workspaces with Owner, Admin, Member and Guest access. Owners and Admins have whole-workspace access; Members and Guests can be granted whole-workspace access or only selected projects. Guests can view and comment, but cannot edit tasks. Invitation links are not implemented.
 - **Projects and tasks:** Human-readable task keys, priorities, due dates, Markdown descriptions, labels, subtasks, assignees and dependency links.
 - **List and Kanban views:** Switch between task lists and workflow boards. Move work using drag-and-drop or the status control, with completion calculated from real tasks.
 - **Planning:** Milestones, goals, objectives, key results, cycles and modules linked to work. Full Gantt scheduling and a task calendar remain planned.
@@ -50,7 +50,7 @@ The Go (`net/http`) backend embeds a Svelte 5 frontend in a single application b
 
 ## Quickstart
 
-Use the runner for local development or personal hosting. The runner checks prerequisites and ports, launches PostgreSQL, applies migrations, and bootstraps the first account. Clone the appropriate source: the official project is Blackstart Labs; v0.3.0 is currently available in the [maruf-pfc fork](https://github.com/maruf-pfc/trestle/releases/tag/v0.3.0). The fork source/binary release is separate from the official container release.
+Use the runner for local development or personal hosting. The runner checks prerequisites and ports, launches PostgreSQL, applies migrations, and bootstraps the first account. Clone the appropriate source: the official project is Blackstart Labs; v0.4.0 is the release documented here; check availability in the [maruf-pfc fork](https://github.com/maruf-pfc/trestle/releases/tag/v0.4.0). The fork source/binary release is separate from the official container release.
 
 ### Linux / macOS / WSL
 ```bash
@@ -61,7 +61,7 @@ For the exact fork release referenced by this documentation, check out its tag
 instead of the official repository:
 
 ```bash
-git clone --branch v0.3.0 --depth 1 https://github.com/maruf-pfc/trestle.git
+git clone --branch v0.4.0 --depth 1 https://github.com/maruf-pfc/trestle.git
 cd trestle
 ```
 
@@ -72,15 +72,34 @@ native prerequisites. Android ARM64/Termux support is experimental; see the
 [platform-specific setup and recovery guide](docs/native-hosting.md).
 
 ### Windows (PowerShell)
+
+Use PowerShell as your normal Windows user. Docker Desktop for Linux containers
+can use WSL 2; see [Docker's Windows requirements and installation modes](https://docs.docker.com/desktop/setup/install/windows-install/).
+The runner reuses a ready Docker/Podman engine or opens the Docker Desktop
+installer if neither is installed.
+
+For a **new checkout** of the patched fork release:
+
 ```powershell
-git clone https://github.com/blackstart-labs/trestle.git; cd trestle; .\run.ps1
+git clone --branch v0.4.0 --depth 1 https://github.com/maruf-pfc/trestle.git
+if ($LASTEXITCODE -eq 0) { Set-Location trestle; .\run.ps1 }
 ```
+
+For an **existing checkout**, don't clone again. Review local changes with
+`git status` and update the checkout from its remote using `git pull --ff-only`.
+Run `.\run.ps1` from the checkout. For an upstream checkout awaiting the patch,
+use a separate directory for the fork release instead of overwriting local files.
+
+If Docker Desktop installation fails, the runner reports the WinGet exit code
+and does not claim installation succeeded. See [Windows troubleshooting and
+Docker-free setup](docs/windows-setup.md), including the `-ExternalDatabase`
+option for an existing PostgreSQL server.
 
 Access the app at **`http://127.0.0.1:3000`** with the credentials supplied during setup, or the random password printed on first successful bootstrap. Later launches do not print a password.
 
 Stop the local stack with `./run.sh stop` (or `.\run.ps1 stop` on Windows). For native mode, use `./run-native.sh stop`.
 
-The [v0.3.0 fork release](https://github.com/maruf-pfc/trestle/releases/tag/v0.3.0) also provides a checksummed Linux AMD64 application binary and source archives. It requires PostgreSQL; see the [installation guide](https://tresstle.vercel.app/#self-hosting).
+When published, the [v0.4.0 fork release](https://github.com/maruf-pfc/trestle/releases/tag/v0.4.0) also provides a checksummed Linux AMD64 application binary and source archives. It requires PostgreSQL; see the [installation guide](https://tresstle.vercel.app/#self-hosting).
 
 ---
 

@@ -56,7 +56,7 @@ migrations/
 
 ```text
 users
-  ├── workspace_members ── workspaces
+  ├── workspace_memberships ── workspaces
   │                           └── projects
   │                                 ├── task_statuses
   │                                 ├── project_milestones
@@ -76,7 +76,8 @@ users
 | `users` | `id` (UUID) | `username` (UNIQUE), `email` (UNIQUE) | Operator and member accounts with Argon2id password hashes. |
 | `sessions` | `id` (UUID) | `user_id` (FK), `token_hash` (UNIQUE), `expires_at` | Active user login sessions. |
 | `workspaces` | `id` (UUID) | `slug` (UNIQUE) | Primary tenant boundary. |
-| `workspace_members` | `(workspace_id, user_id)` | `role` (`owner`, `admin`, `member`, `guest`) | RBAC mapping of users to workspaces. |
+| `workspace_memberships` | `id` (UUID) | `(workspace_id, user_id)` (UNIQUE), `role`, `access_scope` | RBAC and whole-workspace/project-only access scope. |
+| `workspace_project_access` | `(workspace_id, user_id, project_id)` | Composite membership and project foreign keys | Explicit grants for project-only members; cascades on membership/project deletion. |
 | `projects` | `id` (UUID) | `(workspace_id, slug)` (UNIQUE), `(workspace_id, key)` (UNIQUE) | Work container with human prefix (e.g. `CORE`) and task counter. |
 | `task_statuses` | `id` (UUID) | `(project_id, name)` (UNIQUE), `(project_id, position)` | Custom workflow statuses mapped to canonical categories. |
 | `project_milestones` | `id` (UUID) | `project_id` (FK), `status` (`open`, `closed`), `due_date` | Deliverable groupings with start/due dates and progress tracking. |

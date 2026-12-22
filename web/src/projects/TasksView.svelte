@@ -565,7 +565,9 @@
         fetch(
           `/api/v1/workspaces/${workspace.id}/projects/${project.id}/labels`,
         ),
-        fetch(`/api/v1/workspaces/${workspace.id}/members`),
+        fetch(
+          `/api/v1/workspaces/${workspace.id}/projects/${project.id}/members`,
+        ),
       ]);
       if (labelsRes.ok) {
         const data = await labelsRes.json();
@@ -1557,9 +1559,26 @@
         <div class="field">
           <span class="field-label">Assignees</span>
           <div class="page-actions">
-            {#each workspaceMembers.filter( (m) => createAssigneeIds.includes(m.user_id) ) as member (member.user_id)}<span
-                class="pill">{member.display_name}</span
-              >{/each}
+            {#if createAssigneeIds.length}
+              <span
+                class="avatar-stack create-assignees"
+                role="group"
+                aria-label="Selected assignees: {workspaceMembers
+                  .filter((m) => createAssigneeIds.includes(m.user_id))
+                  .map((m) => m.display_name)
+                  .join(', ')}"
+              >
+                {#each workspaceMembers.filter( (m) => createAssigneeIds.includes(m.user_id) ) as member (member.user_id)}
+                  <Avatar
+                    id={member.user_id}
+                    name={member.display_name}
+                    avatarUrl={member.avatar_url}
+                    size="sm"
+                    title="Assigned to {member.display_name}"
+                  />
+                {/each}
+              </span>
+            {/if}
             <MultiPicker
               label="Assignees"
               items={workspaceMembers.map((m) => ({
@@ -2222,6 +2241,12 @@
 {/if}
 
 <style>
+  .create-assignees {
+    flex-wrap: wrap;
+    row-gap: var(--space-1);
+    max-width: 100%;
+  }
+
   .tasks {
     container-type: inline-size;
   }
@@ -2568,7 +2593,10 @@
     gap: 0.35rem;
     font-size: var(--text-small);
     color: var(--text-secondary);
-    white-space: nowrap;
+    flex-wrap: wrap;
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
     font-variant-numeric: tabular-nums;
   }
 
@@ -2944,6 +2972,25 @@
 
     .board-col {
       max-height: none;
+    }
+  }
+
+  @container (max-width: 23rem) {
+    .task-row {
+      grid-template-areas:
+        "open open"
+        "priority people"
+        "due due"
+        "controls controls";
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .cell-due {
+      padding-left: var(--space-3);
+    }
+
+    .cell-people {
+      justify-content: flex-end;
     }
   }
 </style>

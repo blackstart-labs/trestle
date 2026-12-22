@@ -129,3 +129,28 @@ test("Domains keeps an unsaved URL after a failed save and offers a retry", asyn
   await expect(page.getByText("Public URL saved.")).toBeVisible();
   await expect(save).toBeDisabled();
 });
+
+test("profile upload stays inside narrow screens and exposes keyboard focus", async ({
+  page,
+}) => {
+  await mockOperator(page);
+  await page.goto("/#profile");
+  const picker = page.getByLabel("Upload profile picture");
+  await expect(picker).toBeAttached();
+  for (const theme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    for (const width of [320, 360]) {
+      await page.setViewportSize({ width, height: 800 });
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBeLessThanOrEqual(width);
+      expect(
+        await picker.evaluate((input) => input.getBoundingClientRect().width),
+      ).toBeLessThanOrEqual(1);
+    }
+  }
+  await page.keyboard.press("Tab");
+  await picker.focus();
+  await expect(picker).toBeFocused();
+  await expect(picker.locator("..")).toHaveCSS("outline-style", "solid");
+});

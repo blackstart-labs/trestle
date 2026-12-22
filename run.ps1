@@ -1,4 +1,4 @@
-# ==============================================================================
+﻿# ==============================================================================
 # Trestle — Unified One-Command Setup & Runner (PowerShell / Windows)
 # ==============================================================================
 # Supports: Windows (PowerShell 5.1 / PowerShell 7+), macOS, Linux
@@ -8,29 +8,34 @@
 param (
     [Parameter(Position = 0)]
     [string]$Command = "",
-    [switch]$Interactive
+    [switch]$Interactive,
+    [switch]$ExternalDatabase
 )
 
 $ErrorActionPreference = "Stop"
 
-# Ensure we are in the repository root
-if (-not (Test-Path "go.mod") -or -not (Test-Path "web")) {
-    Write-Host "==> Trestle repository not detected in current directory." -ForegroundColor Yellow
-    if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
-        Write-Error "[ERROR] 'git' is required to clone the repository."
-        exit 1
-    }
-    if (-not (Test-Path "trestle/go.mod")) {
+# Prefer the script's own checkout, regardless of the caller's directory.
+$RepoRoot = $PSScriptRoot
+if ($RepoRoot -and (Test-Path (Join-Path $RepoRoot "go.mod")) -and (Test-Path (Join-Path $RepoRoot "web"))) {
+    Set-Location $RepoRoot
+}
+elseif (-not (Test-Path "go.mod") -or -not (Test-Path "web")) {
+    if (-not (Test-Path "trestle/go.mod") -or -not (Test-Path "trestle/web")) {
+        if (Test-Path "trestle") {
+            throw "The trestle directory already exists but is not a Trestle checkout. Choose another directory; nothing was deleted."
+        }
+        if (-not (Get-Command git -ErrorAction SilentlyContinue)) { throw "Git is required to clone Trestle." }
         Write-Host "==> Cloning https://github.com/blackstart-labs/trestle.git..." -ForegroundColor Cyan
         git clone https://github.com/blackstart-labs/trestle.git trestle
+        if ($LASTEXITCODE -ne 0) { throw "Git clone failed. Fix the reported error before retrying." }
     }
     Set-Location trestle
+    if (-not (Test-Path "run.ps1")) { throw "The checkout is missing run.ps1." }
     & .\run.ps1 @PSBoundParameters
     exit $LASTEXITCODE
 }
 
-$RepoRoot = $PSScriptRoot
-if ($RepoRoot) { Set-Location $RepoRoot }
+. (Join-Path (Get-Location) "scripts/windows-runtime.ps1")
 
 # --- Helper Functions ---
 
@@ -61,18 +66,6 @@ function Find-FreePort([string]$HostAddress, [int]$StartPort) {
         $port++
     }
     return $StartPort
-}
-
-function Get-ComposeCommand {
-    if (Get-Command docker -ErrorAction SilentlyContinue) {
-        $check = docker compose version 2>$null
-        if ($LASTEXITCODE -eq 0) { return "docker compose" }
-    }
-    if (Get-Command podman -ErrorAction SilentlyContinue) {
-        $check = podman compose version 2>$null
-        if ($LASTEXITCODE -eq 0) { return "podman compose" }
-    }
-    return $null
 }
 
 # --- Dependency installation ---
@@ -134,68 +127,32 @@ function Initialize-Node {
     }
 }
 
-# Installs Docker Desktop when no engine exists and starts it when it is stopped.
-function Initialize-Docker {
-    if (-not (Get-ComposeCommand)) {
-        # A local PostgreSQL configured in .env needs no container engine.
-        $pgPort = 5432
-        if (Test-Path ".env") {
-            $line = Select-String -Path .env -Pattern '^POSTGRES_PORT=(\d+)' | Select-Object -First 1
-            if ($line) { $pgPort = [int]$line.Matches.Groups[1].Value }
-        }
-        if (Test-PortInUse -HostAddress "127.0.0.1" -Port $pgPort) {
-            Write-Host "  ! No container engine; using the PostgreSQL already listening on port $pgPort." -ForegroundColor Yellow
-            return
-        }
-        if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
-            throw "Docker is required. Install Docker Desktop: https://docs.docker.com/desktop/"
-        }
-        Write-Host "  ➜ Installing Docker Desktop (you may be asked to approve it)..." -ForegroundColor Cyan
-        winget install -e --id Docker.DockerDesktop --accept-source-agreements --accept-package-agreements
-        $env:Path = [System.Environment]::GetEnvironmentVariable("Path", "Machine") + $PathSep + [System.Environment]::GetEnvironmentVariable("Path", "User")
-        if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
-            throw "Docker Desktop was installed but needs a sign-out or restart (and WSL 2). Restart, then run this script again."
-        }
-    }
-    if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { return }
-    docker info *> $null
-    if ($LASTEXITCODE -eq 0) { return }
-    # docker.exe lives in <Docker Desktop>\resources\bin, two levels below the app.
-    $desktop = Join-Path (Split-Path (Split-Path (Split-Path (Get-Command docker).Source))) "Docker Desktop.exe"
-    if ($OnWindows -and (Test-Path $desktop)) {
-        Write-Host "  ➜ Starting Docker Desktop..." -ForegroundColor Cyan
-        Start-Process $desktop
-    }
-    Write-Host "  ➜ Waiting for the Docker engine..." -NoNewline
-    for ($i = 0; $i -lt 90; $i++) {
-        docker info *> $null
-        if ($LASTEXITCODE -eq 0) { Write-Host ""; return }
-        Start-Sleep -Seconds 2
-        Write-Host "." -NoNewline
-    }
-    Write-Host ""
-    throw "The Docker engine is not running. Start Docker Desktop and run this script again."
+# Persist the external DB choice so a later unqualified launch never
+# silently switches an existing installation to a different database.
+if ((Test-Path ".env") -and (Select-String -Path ".env" -Pattern '^TRESTLE_RUNNER_EXTERNAL_DATABASE=true\s*$' -Quiet)) {
+    $ExternalDatabase = $true
 }
-
-$ComposeCmd = Get-ComposeCommand
+$ComposeCmd = $null
 
 # --- Command Routing ---
 
 switch ($Command.ToLower()) {
     "stop" {
         Write-Host "Stopping Trestle services..." -ForegroundColor Cyan
-        if ($ComposeCmd) {
-            Invoke-Expression "$ComposeCmd stop db"
-            Write-Host "✓ Database container stopped." -ForegroundColor Green
-        }
+        if ($ExternalDatabase) { throw "Trestle does not manage an external PostgreSQL server." }
+        Update-ContainerPath
+        $ComposeCmd = Get-ReadyComposeCommand
+        if (-not $ComposeCmd) { throw "No running container engine. Start Docker Desktop or Podman before stopping the database." }
+        Invoke-Expression "$ComposeCmd stop db"
+        if ($LASTEXITCODE -ne 0) { throw "Could not stop the database container." }
+        Write-Host "✓ Database container stopped." -ForegroundColor Green
         exit 0
     }
     "db" {
-        if (-not $ComposeCmd) {
-            Write-Error "[ERROR] Docker or Podman Compose is required to run the database."
-            exit 1
-        }
+        if ($ExternalDatabase) { throw "Trestle does not manage an external PostgreSQL server." }
+        $ComposeCmd = Initialize-ContainerRuntime
         Invoke-Expression "$ComposeCmd up -d db"
+        if ($LASTEXITCODE -ne 0) { throw "Could not start the database container." }
         Write-Host "✓ Database service started." -ForegroundColor Green
         exit 0
     }
@@ -210,7 +167,7 @@ switch ($Command.ToLower()) {
         exit $LASTEXITCODE
     }
     "help" {
-        Write-Host "Usage: .\run.ps1 [command] [-Interactive]"
+        Write-Host "Usage: .\run.ps1 [command] [-Interactive] [-ExternalDatabase]"
         Write-Host ""
         Write-Host "Commands:"
         Write-Host "  (none)        Setup environment, database, frontend, migrate, and start Trestle"
@@ -222,6 +179,7 @@ switch ($Command.ToLower()) {
         Write-Host ""
         Write-Host "Options:"
         Write-Host "  -Interactive  Prompt for custom operator credentials during bootstrap"
+        Write-Host "  -ExternalDatabase  Use DATABASE_URL from .env or the environment; do not install/manage Docker or PostgreSQL"
         exit 0
     }
 }
@@ -244,9 +202,12 @@ Write-Host "  ✓ Go toolchain ready ($(go env GOVERSION))" -ForegroundColor Gre
 Initialize-Node
 Write-Host "  ✓ Node.js $(node --version) & npm $(npm --version) ready" -ForegroundColor Green
 
-Initialize-Docker
-$ComposeCmd = Get-ComposeCommand
-if ($ComposeCmd) { Write-Host "  ✓ Container runtime ready ($ComposeCmd)" -ForegroundColor Green }
+if ($ExternalDatabase) {
+    Write-Host "  -> Using an existing PostgreSQL database; skipping container setup." -ForegroundColor Cyan
+} else {
+    $ComposeCmd = Initialize-ContainerRuntime
+    Write-Host "  ✓ Container runtime ready ($ComposeCmd)" -ForegroundColor Green
+}
 
 # 2. Port Collision Detection & Environment
 Write-Host ""
@@ -264,26 +225,32 @@ if (Test-Path ".env") {
     }
 }
 
-# Database Port
-$TargetPgPort = if ($EnvSettings.ContainsKey("POSTGRES_PORT")) { [int]$EnvSettings["POSTGRES_PORT"] } else { 5432 }
-if (Test-PortInUse -HostAddress "127.0.0.1" -Port $TargetPgPort) {
-    # Check if our own container is running
-    $OurDbRunning = $false
-    if ($ComposeCmd) {
-        $running = Invoke-Expression "$ComposeCmd ps -q --status running db 2>`$null"
-        if ($running) { $OurDbRunning = $true }
-    }
-    if ($OurDbRunning -or -not $ComposeCmd) {
-        $ResolvedPgPort = $TargetPgPort
-        Write-Host "  ✓ Reusing running Trestle database on 127.0.0.1:$ResolvedPgPort" -ForegroundColor Green
-    } else {
-        $ResolvedPgPort = Find-FreePort -HostAddress "127.0.0.1" -StartPort 5433
-        Write-Host "  ! Port $TargetPgPort is in use by another service/database." -ForegroundColor Yellow
-        Write-Host "  ➜ Auto-selected free port $ResolvedPgPort for Trestle PostgreSQL." -ForegroundColor Cyan
+if ($ExternalDatabase) {
+    if ([string]::IsNullOrWhiteSpace($env:DATABASE_URL)) {
+        throw "-ExternalDatabase requires DATABASE_URL in .env or the current PowerShell environment. Create the PostgreSQL database and role first."
     }
 } else {
-    $ResolvedPgPort = $TargetPgPort
-    Write-Host "  ✓ Database port 127.0.0.1:$ResolvedPgPort is available" -ForegroundColor Green
+    # Database Port
+    $TargetPgPort = if ($EnvSettings.ContainsKey("POSTGRES_PORT")) { [int]$EnvSettings["POSTGRES_PORT"] } else { 5432 }
+    if (Test-PortInUse -HostAddress "127.0.0.1" -Port $TargetPgPort) {
+        # Check if our own container is running
+        $OurDbRunning = $false
+        if ($ComposeCmd) {
+            $running = Invoke-Expression "$ComposeCmd ps -q --status running db 2>`$null"
+            if ($running) { $OurDbRunning = $true }
+        }
+        if ($OurDbRunning) {
+            $ResolvedPgPort = $TargetPgPort
+            Write-Host "  ✓ Reusing running Trestle database on 127.0.0.1:$ResolvedPgPort" -ForegroundColor Green
+        } else {
+            $ResolvedPgPort = Find-FreePort -HostAddress "127.0.0.1" -StartPort 5433
+            Write-Host "  ! Port $TargetPgPort is in use by another service/database." -ForegroundColor Yellow
+            Write-Host "  ➜ Auto-selected free port $ResolvedPgPort for Trestle PostgreSQL." -ForegroundColor Cyan
+        }
+    } else {
+        $ResolvedPgPort = $TargetPgPort
+        Write-Host "  ✓ Database port 127.0.0.1:$ResolvedPgPort is available" -ForegroundColor Green
+    }
 }
 
 # Web Server Port
@@ -302,29 +269,31 @@ if (Test-PortInUse -HostAddress "127.0.0.1" -Port $TargetWebPort) {
     Write-Host "  ✓ Web application port 127.0.0.1:$ResolvedWebPort is available" -ForegroundColor Green
 }
 
-# Database Password
-$PgPassword = if ($EnvSettings.ContainsKey("POSTGRES_PASSWORD")) { $EnvSettings["POSTGRES_PASSWORD"] } else {
-    $bytes = New-Object byte[] 24
-    [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
-    [System.BitConverter]::ToString($bytes).Replace("-", "").ToLower()
-}
-
 $BindAddr = "127.0.0.1:$ResolvedWebPort"
-$EncodedPgPassword = [Uri]::EscapeDataString($PgPassword)
-$DbUrl = "postgres://trestle:${EncodedPgPassword}@127.0.0.1:${ResolvedPgPort}/trestle"
 
-# Preserve unrelated settings, such as configured public URLs or credentials.
-$ManagedKeys = @("POSTGRES_PASSWORD", "POSTGRES_PORT", "DATABASE_URL", "TRESTLE_BIND_ADDR", "TRESTLE_DEV_MODE", "TRESTLE_MAX_DB_CONNECTIONS", "TRESTLE_DB_TIMEOUT_MS")
-$Unmanaged = if (Test-Path ".env") {
-    Get-Content ".env" | Where-Object { $_ -notmatch '^\s*([^#=]+)=' -or $ManagedKeys -notcontains $matches[1].Trim() }
-}
-$MaxConnections = if ($env:TRESTLE_MAX_DB_CONNECTIONS) { $env:TRESTLE_MAX_DB_CONNECTIONS } else { "5" }
-$DbTimeout = if ($env:TRESTLE_DB_TIMEOUT_MS) { $env:TRESTLE_DB_TIMEOUT_MS } else { "2000" }
-
-# Write .env without a UTF-8 BOM (Windows PowerShell 5.1 adds one otherwise).
-$Managed = @"
-# Trestle local configuration
-# Generated automatically by run.ps1 — preserves custom values when present.
+if ($ExternalDatabase) {
+    # Do not overwrite the connection URL, role, password, or database settings.
+    # The PostgreSQL migration step verifies the actual connection.
+    $ManagedKeys = @("TRESTLE_BIND_ADDR", "TRESTLE_DEV_MODE", "TRESTLE_RUNNER_EXTERNAL_DATABASE")
+    $Managed = @"
+TRESTLE_BIND_ADDR=$BindAddr
+TRESTLE_DEV_MODE=true
+TRESTLE_RUNNER_EXTERNAL_DATABASE=true
+"@
+} else {
+    # Docker/Podman-managed PostgreSQL. Reuse the persisted password.
+    $PgPassword = if ($EnvSettings.ContainsKey("POSTGRES_PASSWORD")) { $EnvSettings["POSTGRES_PASSWORD"] } else {
+        $bytes = New-Object byte[] 24
+        $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+        try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
+        [System.BitConverter]::ToString($bytes).Replace("-", "").ToLower()
+    }
+    $EncodedPgPassword = [Uri]::EscapeDataString($PgPassword)
+    $DbUrl = "postgres://trestle:${EncodedPgPassword}@127.0.0.1:${ResolvedPgPort}/trestle"
+    $ManagedKeys = @("POSTGRES_PASSWORD", "POSTGRES_PORT", "DATABASE_URL", "TRESTLE_BIND_ADDR", "TRESTLE_DEV_MODE", "TRESTLE_MAX_DB_CONNECTIONS", "TRESTLE_DB_TIMEOUT_MS")
+    $MaxConnections = if ($env:TRESTLE_MAX_DB_CONNECTIONS) { $env:TRESTLE_MAX_DB_CONNECTIONS } else { "5" }
+    $DbTimeout = if ($env:TRESTLE_DB_TIMEOUT_MS) { $env:TRESTLE_DB_TIMEOUT_MS } else { "2000" }
+    $Managed = @"
 POSTGRES_PASSWORD=$PgPassword
 POSTGRES_PORT=$ResolvedPgPort
 DATABASE_URL=$DbUrl
@@ -333,13 +302,18 @@ TRESTLE_DEV_MODE=true
 TRESTLE_MAX_DB_CONNECTIONS=$MaxConnections
 TRESTLE_DB_TIMEOUT_MS=$DbTimeout
 "@
-[System.IO.File]::WriteAllLines((Join-Path (Get-Location) ".env"), [string[]](@($Unmanaged) + $Managed), (New-Object System.Text.UTF8Encoding($false)))
+    [Environment]::SetEnvironmentVariable("POSTGRES_PASSWORD", $PgPassword)
+    [Environment]::SetEnvironmentVariable("POSTGRES_PORT", "$ResolvedPgPort")
+    [Environment]::SetEnvironmentVariable("DATABASE_URL", $DbUrl)
+}
 
-[System.Environment]::SetEnvironmentVariable("POSTGRES_PASSWORD", $PgPassword)
-[System.Environment]::SetEnvironmentVariable("POSTGRES_PORT", "$ResolvedPgPort")
-[System.Environment]::SetEnvironmentVariable("DATABASE_URL", $DbUrl)
-[System.Environment]::SetEnvironmentVariable("TRESTLE_BIND_ADDR", $BindAddr)
-[System.Environment]::SetEnvironmentVariable("TRESTLE_DEV_MODE", "true")
+# Preserve unrelated settings and write without a UTF-8 BOM.
+$Unmanaged = if (Test-Path ".env") {
+    Get-Content ".env" | Where-Object { $_ -notmatch '^\s*([^#=]+)=' -or $ManagedKeys -notcontains $matches[1].Trim() }
+}
+[System.IO.File]::WriteAllLines((Join-Path (Get-Location) ".env"), [string[]](@($Unmanaged) + $Managed), (New-Object System.Text.UTF8Encoding($false)))
+[Environment]::SetEnvironmentVariable("TRESTLE_BIND_ADDR", $BindAddr)
+[Environment]::SetEnvironmentVariable("TRESTLE_DEV_MODE", "true")
 Write-Host "  ✓ Configuration saved to .env" -ForegroundColor Green
 
 # 3. Start Database
@@ -347,6 +321,7 @@ Write-Host ""
 Write-Host "[3/6] Starting PostgreSQL database..."
 if ($ComposeCmd) {
     Invoke-Expression "$ComposeCmd up -d db"
+    if ($LASTEXITCODE -ne 0) { throw "Could not start PostgreSQL. Check the container runtime output above." }
     Write-Host "  ➜ Waiting for PostgreSQL on port $ResolvedPgPort to be ready..." -NoNewline
     $ready = $false
     for ($i = 0; $i -lt 30; $i++) {
@@ -367,11 +342,7 @@ if ($ComposeCmd) {
     if ($LASTEXITCODE -ne 0) { throw "Could not synchronize the database password." }
     Write-Host "  ✓ PostgreSQL is healthy and accepting connections." -ForegroundColor Green
 } else {
-    if (-not (Test-PortInUse -HostAddress "127.0.0.1" -Port $ResolvedPgPort)) {
-        Write-Error "[ERROR] No database is running at 127.0.0.1:$ResolvedPgPort."
-        exit 1
-    }
-    Write-Host "  ✓ Local PostgreSQL detected on 127.0.0.1:$ResolvedPgPort." -ForegroundColor Green
+    Write-Host "  -> External PostgreSQL selected; connection will be verified by migrations." -ForegroundColor Cyan
 }
 
 # 4. Frontend Build
@@ -455,7 +426,8 @@ Write-Host "==================================================================" 
 Write-Host "  🚀 TRESTLE IS READY AND RUNNING!" -ForegroundColor Green
 Write-Host "==================================================================" -ForegroundColor Cyan
 Write-Host "  Web Application:  http://$BindAddr" -ForegroundColor Cyan
-Write-Host "  Database:         127.0.0.1:$ResolvedPgPort (db: trestle)" -ForegroundColor Cyan
+if ($ExternalDatabase) { Write-Host "  Database:         External PostgreSQL (configured DATABASE_URL)" -ForegroundColor Cyan }
+else { Write-Host "  Database:         127.0.0.1:$ResolvedPgPort (db: trestle)" -ForegroundColor Cyan }
 if ($BootstrapCreated -and $GeneratedPassword) {
     Write-Host "  Initial login:    $env:TRESTLE_BOOTSTRAP_USERNAME / $env:TRESTLE_BOOTSTRAP_PASSWORD" -ForegroundColor Cyan
     Write-Host "  Keep this one-time setup password somewhere safe." -ForegroundColor Yellow

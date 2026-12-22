@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/maruf-pfc/trestle/internal/projects"
 )
@@ -90,11 +91,11 @@ func (s *Server) startTimer(w http.ResponseWriter, r *http.Request, session *Aut
 		internal(w, "failed to read task for timer", err)
 		return
 	}
-	role, ok := s.membership(w, r, task.WorkspaceID, session.User.ID)
+	access, ok := s.canAccessProject(w, r, task.WorkspaceID, task.ProjectID, session.User.ID)
 	if !ok {
 		return
 	}
-	if role == "guest" {
+	if access.Role == "guest" {
 		forbidden(w)
 		return
 	}
@@ -153,6 +154,9 @@ func (s *Server) stopTimer(w http.ResponseWriter, r *http.Request, session *Auth
 		note = &trimmed
 	}
 
+	if !s.canMutateTimer(w, r, session.User.ID, timerID) {
+		return
+	}
 	log, total, err := projects.StopTimer(r.Context(), s.Pool, session.User.ID, timerID, note)
 	switch {
 	case errors.Is(err, projects.ErrNotFound):
@@ -187,6 +191,9 @@ func (s *Server) discardTimer(w http.ResponseWriter, r *http.Request, session *A
 	if !ok {
 		return
 	}
+	if !s.canMutateTimer(w, r, session.User.ID, timerID) {
+		return
+	}
 	err := projects.DiscardTimer(r.Context(), s.Pool, session.User.ID, timerID)
 	switch {
 	case errors.Is(err, projects.ErrNotFound):
@@ -214,6 +221,9 @@ func (s *Server) updateTimerNote(w http.ResponseWriter, r *http.Request, session
 	note := strings.TrimSpace(*req.Note)
 	if !validTimerNote(note) {
 		badRequest(w, "Timer note must be at most 2000 characters")
+		return
+	}
+	if !s.canMutateTimer(w, r, session.User.ID, timerID) {
 		return
 	}
 	timer, err := projects.UpdateTimerNote(r.Context(), s.Pool, session.User.ID, timerID, note)
@@ -246,6 +256,9 @@ func (s *Server) pauseTimer(w http.ResponseWriter, r *http.Request, session *Aut
 	if !ok {
 		return
 	}
+	if !s.canMutateTimer(w, r, session.User.ID, id) {
+		return
+	}
 	timer, err := projects.SetTimerPaused(r.Context(), s.Pool, session.User.ID, id, *req.Paused)
 	if errors.Is(err, projects.ErrNotFound) {
 		notFound(w)
@@ -260,4 +273,28 @@ func (s *Server) pauseTimer(w http.ResponseWriter, r *http.Request, session *Aut
 		return
 	}
 	writeJSON(w, 200, map[string]any{"timer": timer, "server_now": time.Now().UTC()})
+}
+
+// A timer ID is not a grant to a project. Recheck current membership for
+// mutations, including after access was revoked.
+func (s *Server) canMutateTimer(w http.ResponseWriter, r *http.Request, userID, timerID uuid.UUID) bool {
+	var workspaceID, projectID uuid.UUID
+	err := s.Pool.QueryRow(r.Context(), `SELECT workspace_id, project_id FROM task_timers WHERE id=$1 AND user_id=$2`, timerID, userID).Scan(&workspaceID, &projectID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		notFound(w)
+		return false
+	}
+	if err != nil {
+		internal(w, "failed to check timer access", err)
+		return false
+	}
+	access, ok := s.canAccessProject(w, r, workspaceID, projectID, userID)
+	if !ok {
+		return false
+	}
+	if access.Role == "guest" {
+		forbidden(w)
+		return false
+	}
+	return true
 }

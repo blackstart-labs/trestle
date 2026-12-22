@@ -92,18 +92,22 @@ Workspace exports include archived Projects. A failed read returns an error inst
 
 | Method | Endpoint | Description |
 | --- | --- | --- |
-| `GET` | `/api/v1/workspaces` | List all workspaces where the current user is a member. |
-| `GET` | `/api/v1/workspaces/{id}/members` | List members of a workspace with roles (`owner`, `admin`, `member`, `guest`). |
-| `POST` | `/api/v1/workspaces/{id}/members` | Add an existing user to the workspace with a designated role. |
+| `GET` | `/api/v1/workspaces` | List all workspaces where the current user is a member, including their `access_scope`. |
+| `GET` | `/api/v1/workspaces/{id}/members` | List workspace members with roles, access scopes and explicit grants (whole-workspace access required). |
+| `POST` | `/api/v1/workspaces/{id}/members` | Add an existing user to the workspace with a designated role and access scope. |
 | `PATCH` | `/api/v1/workspaces/{id}/members/{user_id}` | Update a member's role (`admin` or `owner` permission required). |
+| `PUT` | `/api/v1/workspaces/{id}/members/{user_id}/access` | Replace access scope and explicit project grants (owner/admin only). |
 | `DELETE` | `/api/v1/workspaces/{id}/members/{user_id}` | Remove a member from the workspace. |
 | `POST` | `/api/v1/workspaces/{id}/transfer-ownership` | Transfer workspace ownership (`owner` permission required). |
+
+Membership creation accepts `{"username":"alice","role":"member","access_scope":"projects","project_ids":["<project UUID>"]}`. Omitting `access_scope` preserves the legacy whole-workspace behavior. For `access_scope: "workspace"`, omit `project_ids` or send an empty array. For `"projects"`, creation requires at least one project in the same workspace. Owners and admins must remain workspace-wide. The access update endpoint accepts `access_scope` and `project_ids`; an empty grant list with project scope revokes all projects without removing membership. Restricted users receive 404 for ungranted projects and 403 for workspace-only resources; their project list and workspace task search are filtered. A project roster never returns grants belonging to other projects.
 
 ### 2.3 Projects
 
 | Method | Endpoint | Description |
 | --- | --- | --- |
-| `GET` | `/api/v1/workspaces/{ws_id}/projects` | List active projects; `?include_archived=true` includes archived projects. |
+| `GET` | `/api/v1/workspaces/{ws_id}/projects` | List active projects visible to the caller; `?include_archived=true` includes archived projects. |
+| `GET` | `/api/v1/workspaces/{ws_id}/projects/{id}/members` | List eligible project assignees, including avatar URLs when available. |
 | `POST` | `/api/v1/workspaces/{ws_id}/projects` | Create a new project (name, key, description). |
 | `GET` | `/api/v1/projects/{id}` | Retrieve project details, task counters, and live completion stats. |
 | `PATCH` | `/api/v1/projects/{id}` | Update project name, description, or slug. |

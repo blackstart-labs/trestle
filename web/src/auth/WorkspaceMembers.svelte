@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { ask } from "../lib/confirm";
+  import { ask, askDiscard } from "../lib/confirm";
   import Button from "../ui/Button.svelte";
   import InputField from "../ui/InputField.svelte";
   import Feedback from "../ui/Feedback.svelte";
@@ -9,7 +9,9 @@
   import Toast from "../ui/Toast.svelte";
   import Select from "../ui/Select.svelte";
   import Avatar from "../ui/Avatar.svelte";
-  import { identityHue, initials } from "../lib/identity";
+  import type { Project } from "../projects/ProjectsView.svelte";
+
+  type AccessScope = "workspace" | "projects";
 
   export interface Member {
     user_id: string;
@@ -17,6 +19,8 @@
     display_name: string;
     role: "owner" | "admin" | "member" | "guest";
     avatar_url?: string | null;
+    access_scope?: AccessScope;
+    project_ids?: string[];
   }
 
   let {
@@ -38,6 +42,134 @@
   let addUsername = $state("");
   let addRole = $state<"admin" | "member" | "guest">("member");
   let adding = $state(false);
+  let addScope = $state<AccessScope>("workspace");
+  let addProjects = $state<string[]>([]);
+  let projects = $state<Project[]>([]);
+  let projectsLoading = $state(false);
+  let projectsLoaded = $state(false);
+  let projectsError = $state(false);
+  let accessMember = $state<Member | null>(null);
+  let editScope = $state<AccessScope>("workspace");
+  let editProjects = $state<string[]>([]);
+  let savingAccess = $state(false);
+  let accessError = $state("");
+
+  const scopeOptions = [
+    {
+      value: "workspace",
+      label: "Whole workspace",
+      description: "All current and future projects.",
+    },
+    {
+      value: "projects",
+      label: "Specific projects",
+      description: "Only the projects you select.",
+    },
+  ];
+
+  async function loadProjects() {
+    if (projectsLoading || projectsLoaded) return;
+    projectsLoading = true;
+    projectsError = false;
+    try {
+      const res = await fetch(
+        `/api/v1/workspaces/${workspace.id}/projects?include_archived=true`,
+        { cache: "no-store" },
+      );
+      if (!res.ok) throw new Error();
+      const data = await res.json();
+      projects = data.projects || [];
+      projectsLoaded = true;
+    } catch {
+      projectsError = true;
+    } finally {
+      projectsLoading = false;
+    }
+  }
+
+  function projectSummary(member: Member) {
+    if (member.access_scope !== "projects") return "Whole workspace";
+    const ids = member.project_ids ?? [];
+    if (!ids.length) return "No projects";
+    if (!projectsLoaded)
+      return `${ids.length} ${ids.length === 1 ? "project" : "projects"}`;
+    return ids
+      .map(
+        (id) =>
+          projects.find((p) => p.id === id)?.name ?? "Unavailable project",
+      )
+      .join(", ");
+  }
+
+  function openAccess(member: Member) {
+    accessMember = member;
+    editScope = member.access_scope ?? "workspace";
+    editProjects = [...(member.project_ids ?? [])];
+    accessError = "";
+    if (editScope === "projects") void loadProjects();
+  }
+
+  async function closeAccess() {
+    if (!accessMember || savingAccess) return;
+    const initialScope = accessMember.access_scope ?? "workspace";
+    const original = accessMember.project_ids ?? [];
+    const changed =
+      editScope !== initialScope ||
+      (editScope === "projects" &&
+        (editProjects.length !== original.length ||
+          editProjects.some((id) => !original.includes(id))));
+    if (
+      changed &&
+      !(await askDiscard("Your project access changes have not been saved."))
+    )
+      return;
+    accessMember = null;
+  }
+
+  async function saveAccess(e: SubmitEvent) {
+    e.preventDefault();
+    if (
+      !accessMember ||
+      savingAccess ||
+      (editScope === "projects" && !projectsLoaded)
+    )
+      return;
+    savingAccess = true;
+    accessError = "";
+    try {
+      const res = await fetch(
+        `/api/v1/workspaces/${workspace.id}/members/${accessMember.user_id}/access`,
+        {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            "X-CSRF-Token": getCsrfToken() || "",
+          },
+          body: JSON.stringify({
+            access_scope: editScope,
+            project_ids: editScope === "projects" ? editProjects : [],
+          }),
+        },
+      );
+      if (!res.ok) {
+        accessError =
+          res.status === 404
+            ? "A selected project or member is no longer available. Reload the page and try again."
+            : "Could not update access. Check the permissions and try again.";
+        return;
+      }
+      const updated = await res.json();
+      members = members.map((m) =>
+        m.user_id === updated.user_id ? updated : m,
+      );
+      successMessage = `Updated @${updated.username}'s access.`;
+      accessMember = null;
+    } catch {
+      accessError = "Network error updating access.";
+    } finally {
+      savingAccess = false;
+    }
+  }
 
   // Transfer ownership modal state
   let showTransferModal = $state(false);
@@ -64,14 +196,15 @@
     {
       value: "guest",
       label: "Guest",
-      description: "Sees only what is explicitly shared.",
+      description:
+        "Can view and comment in accessible projects; cannot edit tasks.",
     },
   ];
 
   const roleHelp: Record<"admin" | "member" | "guest", string> = {
     admin: "Manages projects, workflows and members.",
     member: "Works on projects and their tasks.",
-    guest: "Sees only what is explicitly shared.",
+    guest: "Can view and comment in accessible projects; cannot edit tasks.",
   };
 
   function getCsrfToken(): string | null {
@@ -96,6 +229,8 @@
       if (res.status === 200) {
         const data = await res.json();
         members = data.members || [];
+        if (members.some((m) => m.access_scope === "projects"))
+          void loadProjects();
       } else {
         errorMessage = "Failed to load workspace members.";
       }
@@ -108,7 +243,12 @@
 
   async function handleAddMember(e: SubmitEvent) {
     e.preventDefault();
-    if (!addUsername.trim()) return;
+    if (
+      !addUsername.trim() ||
+      adding ||
+      (addScope === "projects" && (!projectsLoaded || !addProjects.length))
+    )
+      return;
 
     adding = true;
     errorMessage = null;
@@ -126,6 +266,8 @@
         body: JSON.stringify({
           username: addUsername.trim(),
           role: addRole,
+          access_scope: addScope,
+          project_ids: addScope === "projects" ? addProjects : [],
         }),
       });
 
@@ -133,14 +275,16 @@
         const newMember = await res.json();
         members = [...members, newMember];
         addUsername = "";
+        addScope = "workspace";
+        addProjects = [];
         successMessage = `Added @${newMember.username} as ${newMember.role}.`;
       } else if (res.status === 409) {
         errorMessage = "User is already a member of this workspace.";
       } else if (res.status === 404) {
         errorMessage =
-          "User not found. Ensure the user is already provisioned.";
+          "User or project not found. Ensure the account and selected projects exist.";
       } else if (res.status === 400) {
-        errorMessage = "Invalid username or role.";
+        errorMessage = "Invalid username, role or project access.";
       } else if (res.status === 403) {
         errorMessage = "You do not have permission to add members.";
       } else {
@@ -298,7 +442,7 @@
       <h2 id="members-heading" tabindex="-1">Members of {workspace.name}</h2>
       <p>Manage workspace access, roles and ownership.</p>
     </div>
-    {#if workspace.role === "owner" && members.length > 1}
+    {#if workspace.role === "owner" && members.some((m) => m.user_id !== currentUserId && m.access_scope !== "projects")}
       <div class="page-actions">
         <button type="button" onclick={() => (showTransferModal = true)}>
           <Icon name="user" size={16} />
@@ -335,7 +479,7 @@
           <thead>
             <tr>
               <th scope="col">Member</th>
-              <th scope="col">Role</th>
+              <th scope="col">Role &amp; access</th>
               <th scope="col"><span class="visually-hidden">Actions</span></th>
             </tr>
           </thead>
@@ -367,7 +511,9 @@
                         variant="chip"
                         label="Change role for @{member.username}"
                         value={member.role}
-                        options={roleOptions}
+                        options={member.access_scope === "projects"
+                          ? roleOptions.filter((o) => o.value !== "admin")
+                          : roleOptions}
                         onchange={(v) => handleRoleChange(member, v)}
                       />
                     </span>
@@ -376,6 +522,32 @@
                       >{member.role}</span
                     >
                   {/if}
+                  <div class="member-access">
+                    {#if canAdd && (member.role === "member" || member.role === "guest")}
+                      <button
+                        type="button"
+                        class="btn-quiet access-edit"
+                        aria-label="Edit access for @{member.username}"
+                        title={projectSummary(member)}
+                        onclick={() => openAccess(member)}
+                      >
+                        <Icon
+                          name={member.access_scope === "projects"
+                            ? "folder"
+                            : "layers"}
+                          size={14}
+                        />
+                        <span
+                          >{member.access_scope === "projects"
+                            ? `Project access · ${projectSummary(member)}`
+                            : "Whole workspace"}</span
+                        >
+                        <Icon name="chevron-down" size={12} />
+                      </button>
+                    {:else}
+                      <span class="note">{projectSummary(member)}</span>
+                    {/if}
+                  </div>
                 </td>
                 <td class="actions-cell">
                   {#if member.user_id === currentUserId}
@@ -425,14 +597,50 @@
               id="add-role"
               value={addRole}
               options={roleOptions}
-              onchange={(v) => (addRole = v as typeof addRole)}
+              onchange={(v) => {
+                addRole = v as typeof addRole;
+                if (addRole === "admin") {
+                  addScope = "workspace";
+                  addProjects = [];
+                }
+              }}
             />
             <p class="note">{roleHelp[addRole]}</p>
           </div>
+          <div class="field">
+            <label for="add-scope">Access</label>
+            <Select
+              id="add-scope"
+              value={addScope}
+              options={scopeOptions}
+              disabled={adding || addRole === "admin"}
+              onchange={(v) => {
+                addScope = v as AccessScope;
+                if (addScope === "projects") void loadProjects();
+              }}
+            />
+            <p class="note">
+              {addRole === "admin"
+                ? "Admins always have whole workspace access."
+                : addScope === "workspace"
+                  ? "Includes all current and future projects."
+                  : "Only selected projects will be accessible."}
+            </p>
+          </div>
+          {#if addScope === "projects"}
+            {@render projectChecklist(
+              addProjects,
+              (ids) => (addProjects = ids),
+              adding,
+            )}
+          {/if}
           <Button
             type="submit"
             variant="primary"
-            disabled={adding || !addUsername.trim()}
+            disabled={adding ||
+              !addUsername.trim() ||
+              (addScope === "projects" &&
+                (!projectsLoaded || !addProjects.length))}
           >
             {adding ? "Adding…" : "Add to workspace"}
           </Button>
@@ -440,6 +648,58 @@
       </div>
     {/if}
   </div>
+
+  {#if accessMember}
+    <Modal
+      title="Edit project access"
+      description="Control which projects @{accessMember.username} can open."
+      onclose={closeAccess}
+    >
+      <form class="form-grid" onsubmit={saveAccess}>
+        {#if accessError}<Feedback tone="danger">{accessError}</Feedback>{/if}
+        <div class="field">
+          <label for="edit-scope">Access</label>
+          <Select
+            id="edit-scope"
+            value={editScope}
+            options={scopeOptions}
+            disabled={savingAccess}
+            onchange={(v) => {
+              editScope = v as AccessScope;
+              if (editScope === "projects") void loadProjects();
+            }}
+          />
+        </div>
+        {#if editScope === "projects"}
+          {@render projectChecklist(
+            editProjects,
+            (ids) => (editProjects = ids),
+            savingAccess,
+          )}
+          <p class="note">
+            {editProjects.length
+              ? "Projects not selected will be inaccessible. Future projects are not included."
+              : "No selected projects. Saving will revoke all project access for this member."}
+          </p>
+        {:else}
+          <p class="note">
+            This member will be able to access all current and future projects
+            and workspace-level features permitted by their role.
+          </p>
+        {/if}
+        <div class="dialog-actions">
+          <Button onclick={closeAccess} disabled={savingAccess}>Cancel</Button>
+          <Button
+            type="submit"
+            variant="primary"
+            disabled={savingAccess ||
+              (editScope === "projects" && !projectsLoaded)}
+            >{savingAccess ? "Saving…" : "Save access"}</Button
+          >
+        </div>
+      </form>
+    </Modal>
+  {/if}
 
   {#if showTransferModal}
     <Modal
@@ -469,7 +729,10 @@
             value={transferTargetId}
             placeholder="Select a member"
             options={members
-              .filter((m) => m.user_id !== currentUserId)
+              .filter(
+                (m) =>
+                  m.user_id !== currentUserId && m.access_scope !== "projects",
+              )
               .map((m) => ({
                 value: m.user_id,
                 label: m.display_name,
@@ -513,7 +776,111 @@
   {/if}
 </section>
 
+{#snippet projectChecklist(
+  selected: string[],
+  onChange: (ids: string[]) => void,
+  disabled: boolean,
+)}
+  <fieldset class="project-grants" {disabled}>
+    <legend class="field-label">Projects ({selected.length} selected)</legend>
+    {#if projectsLoading}
+      <p class="note">Loading projects…</p>
+    {:else if projectsError}
+      <Feedback tone="danger">Could not load projects.</Feedback>
+      <Button onclick={() => void loadProjects()}>Retry</Button>
+    {:else if projects.length === 0}
+      <p class="note">No projects available. Create a project first.</p>
+    {:else}
+      <div class="grant-list">
+        {#each projects as project (project.id)}
+          <label class="grant-option">
+            <input
+              type="checkbox"
+              checked={selected.includes(project.id)}
+              onchange={(e) =>
+                onChange(
+                  e.currentTarget.checked
+                    ? [...selected, project.id]
+                    : selected.filter((id) => id !== project.id),
+                )}
+            />
+            <span
+              >{project.name}<small
+                >{project.key}{project.archived ? " · Archived" : ""}</small
+              ></span
+            >
+          </label>
+        {/each}
+      </div>
+    {/if}
+  </fieldset>
+{/snippet}
+
 <style>
+  .member-access {
+    margin-top: var(--space-1);
+    max-width: 12rem;
+    overflow-wrap: anywhere;
+  }
+  .access-edit {
+    max-width: 100%;
+    justify-content: flex-start;
+    gap: var(--space-1);
+    font-size: var(--text-small);
+    color: var(--text-secondary);
+    text-align: left;
+    white-space: normal;
+  }
+  .access-edit span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .access-edit :global(svg) {
+    flex-shrink: 0;
+  }
+  .project-grants {
+    border: var(--border-width) solid var(--line);
+    border-radius: var(--radius);
+    margin: 0;
+    padding: var(--space-2);
+    min-width: 0;
+  }
+  .project-grants legend {
+    padding: 0 var(--space-1);
+  }
+  .grant-list {
+    max-height: 14rem;
+    overflow-y: auto;
+    display: grid;
+    gap: var(--space-1);
+  }
+  .grant-option {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-2);
+    min-height: 2.75rem;
+    border-radius: var(--radius-xs);
+    cursor: pointer;
+  }
+  .grant-option:hover {
+    background: var(--hover);
+  }
+  .grant-option input {
+    accent-color: var(--accent);
+    flex-shrink: 0;
+  }
+  .grant-option span {
+    display: grid;
+    gap: var(--space-1);
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .grant-option small {
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+  }
+
   .messages {
     margin-bottom: var(--space-4);
   }
