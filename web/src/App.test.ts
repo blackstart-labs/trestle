@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
+import { answer } from "./test-confirm";
 import { beforeEach, expect, test, vi } from "vitest";
 import App from "./App.svelte";
 
@@ -241,12 +242,14 @@ test("workspace navigation respects document drafts and names the destination", 
     await screen.findByText("Build your knowledge base");
     expect(document.title).toBe("Documents · Engineering — Trestle");
     await fireEvent.click(screen.getByRole("button", { name: "New document" }));
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    await fireEvent.input(screen.getByLabelText("Title", { exact: true }), {
+      target: { value: "Draft" },
+    });
     await fireEvent.click(screen.getByRole("link", { name: "Projects" }));
+    await answer("Discard unsaved changes?", "Cancel");
     expect(screen.getByLabelText("Title", { exact: true })).toBeTruthy();
-    expect(confirm).toHaveBeenCalledTimes(1);
-    confirm.mockReturnValue(true);
     await fireEvent.click(screen.getByRole("link", { name: "Projects" }));
+    await answer("Discard unsaved changes?", "Discard changes");
     await waitFor(() =>
       expect(
         screen.queryByLabelText("Document content", { exact: true }),

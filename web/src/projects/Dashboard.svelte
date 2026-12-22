@@ -854,17 +854,10 @@
 
   .skeleton {
     min-height: 9.5rem;
-    animation: pulse 1.4s var(--ease-in-out) infinite alternate;
   }
 
   .skeleton.tall {
     min-height: 22rem;
-  }
-
-  @keyframes pulse {
-    to {
-      opacity: 0.5;
-    }
   }
 
   /* ── Main grid ───────────────────────────────────────────────── */

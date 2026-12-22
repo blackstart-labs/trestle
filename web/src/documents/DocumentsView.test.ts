@@ -1,4 +1,6 @@
 import { render, screen, fireEvent, waitFor } from "@testing-library/svelte";
+import { mayLeave } from "../lib/leave";
+import { answer } from "../test-confirm";
 import { afterEach, expect, it, vi } from "vitest";
 import DocumentsView from "./DocumentsView.svelte";
 const workspace = { id: "ws", name: "Engineering", role: "owner" };
@@ -36,9 +38,9 @@ it("preserves a failed draft, blocks navigation and sends Markdown unchanged", a
   expect(
     (screen.getByLabelText("Title", { exact: true }) as HTMLInputElement).value,
   ).toBe("Research");
-  vi.spyOn(window, "confirm").mockReturnValue(false);
-  const event = new Event("trestle:before-navigate", { cancelable: true });
-  expect(window.dispatchEvent(event)).toBe(false);
+  const leaving = mayLeave();
+  await answer("Discard unsaved changes?", "Cancel");
+  expect(await leaving).toBe(false);
 });
 it("offers guests read and export without create controls", async () => {
   vi.stubGlobal(

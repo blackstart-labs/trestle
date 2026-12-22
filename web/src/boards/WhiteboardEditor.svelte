@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, tick, untrack } from "svelte";
+  import { askArchive } from "../lib/confirm";
   import Icon, { type IconName } from "../ui/Icon.svelte";
   import Button from "../ui/Button.svelte";
   import Modal from "../ui/Modal.svelte";
@@ -790,7 +791,8 @@
 
   function onKeyDown(e: KeyboardEvent) {
     const target = e.target as HTMLElement;
-    if (e.defaultPrevented || showDeleteConfirm) return;
+    if (e.defaultPrevented || document.querySelector('[aria-modal="true"]'))
+      return;
     if (menuOpen && e.key === "Escape") {
       e.preventDefault();
       menuOpen = false;
@@ -808,13 +810,7 @@
 
     // Keyboard shortcuts belong to the canvas, not menu buttons or other
     // focused controls. In particular Space must activate a focused button.
-    if (
-      e.defaultPrevented ||
-      showDeleteConfirm ||
-      menuOpen ||
-      !svg?.contains(target)
-    )
-      return;
+    if (menuOpen || !svg?.contains(target)) return;
 
     if (e.key === " " && !spaceHeld) {
       e.preventDefault();
@@ -976,7 +972,7 @@
   <div class="top-left-panel">
     <button
       type="button"
-      class="btn-quiet btn-icon menu-trigger"
+      class="btn-icon"
       aria-label="Open menu"
       aria-expanded={menuOpen}
       onclick={() => (menuOpen = !menuOpen)}
@@ -994,13 +990,12 @@
           <label for="board-title" class="field-label">Board title</label>
           <input
             id="board-title"
-            class="title-input"
             aria-label="Board title"
             bind:value={title}
             maxlength="120"
             disabled={!editable}
           />
-          <p class="workspace-slug">{workspaceName} / Whiteboard</p>
+          <p class="note">{workspaceName} / Whiteboard</p>
         </div>
 
         <div class="menu-divider"></div>
@@ -1009,7 +1004,7 @@
           {#if canEdit && !board.archived}
             <button
               type="button"
-              class="menu-item"
+              class="btn-quiet menu-item"
               disabled={saving || !dirty}
               onclick={() => {
                 finishText();
@@ -1024,7 +1019,7 @@
 
           <button
             type="button"
-            class="menu-item"
+            class="btn-quiet menu-item"
             onclick={() => exportAction("png")}
           >
             <Icon name="image" size={16} />
@@ -1032,7 +1027,7 @@
           </button>
           <button
             type="button"
-            class="menu-item"
+            class="btn-quiet menu-item"
             onclick={() => exportAction("svg")}
           >
             <Icon name="download" size={16} />
@@ -1040,7 +1035,7 @@
           </button>
           <button
             type="button"
-            class="menu-item"
+            class="btn-quiet menu-item"
             onclick={() => exportAction("json")}
           >
             <Icon name="document" size={16} />
@@ -1048,7 +1043,7 @@
           </button>
           <button
             type="button"
-            class="menu-item"
+            class="btn-quiet menu-item"
             onclick={() => exportAction("whiteboard")}
           >
             <Icon name="download" size={16} />
@@ -1059,7 +1054,7 @@
 
           <button
             type="button"
-            class="menu-item"
+            class="btn-quiet menu-item"
             onclick={() => (sketchy = !sketchy)}
           >
             <Icon name="pencil" size={16} />
@@ -1071,7 +1066,7 @@
           </button>
           <button
             type="button"
-            class="menu-item"
+            class="btn-quiet menu-item"
             onclick={() => (grid = !grid)}
           >
             <Icon name="grid" size={16} />
@@ -1081,7 +1076,7 @@
           {#if editable}
             <button
               type="button"
-              class="menu-item danger-item"
+              class="btn-danger-quiet menu-item"
               onclick={clearCanvas}
             >
               <Icon name="trash" size={16} />
@@ -1092,16 +1087,10 @@
           {#if canArchive && board.id}
             <button
               type="button"
-              class="menu-item"
+              class="btn-quiet menu-item"
               disabled={saving || dirty}
-              onclick={() => {
-                if (
-                  confirm(
-                    board.archived
-                      ? "Restore this whiteboard so Workspace members can edit it?"
-                      : "Archive this whiteboard? It remains readable and can be restored.",
-                  )
-                ) {
+              onclick={async () => {
+                if (await askArchive("whiteboard", board.archived)) {
                   onsave(!board.archived);
                   menuOpen = false;
                 }
@@ -1116,7 +1105,7 @@
             </button>
             <button
               type="button"
-              class="menu-item danger-item"
+              class="btn-danger-quiet menu-item"
               onclick={() => {
                 menuOpen = false;
                 showDeleteConfirm = true;
@@ -1131,7 +1120,7 @@
 
           <button
             type="button"
-            class="menu-item"
+            class="btn-quiet menu-item"
             aria-label="Back to boards"
             onclick={onback}
           >
@@ -1145,12 +1134,12 @@
 
   <!-- Top-Centered Floating Island Dock (Toolbar) -->
   <div class="top-dock-container">
-    <header class="whiteboard-dock" aria-label="Drawing tools">
+    <header class="card whiteboard-dock" aria-label="Drawing tools">
       <!-- Lock Tool Toggle -->
       <button
         type="button"
-        class="tool-btn"
-        class:active={toolLocked}
+        class="btn-quiet btn-icon"
+        aria-pressed={toolLocked}
         aria-label="Keep selected tool active"
         title="Keep selected tool active after drawing"
         onclick={() => (toolLocked = !toolLocked)}
@@ -1161,8 +1150,8 @@
       <!-- Hand (Pan) -->
       <button
         type="button"
-        class="tool-btn"
-        class:active={tool === "hand" || spaceHeld}
+        class="btn-quiet btn-icon"
+        aria-pressed={tool === "hand" || spaceHeld}
         aria-label="Pan canvas"
         title="Hand tool (Space / H)"
         onclick={() => (tool = "hand")}
@@ -1173,8 +1162,8 @@
       <!-- Select -->
       <button
         type="button"
-        class="tool-btn"
-        class:active={tool === "select" && !spaceHeld}
+        class="btn-quiet btn-icon"
+        aria-pressed={tool === "select" && !spaceHeld}
         aria-label="Select objects"
         title="Selection pointer (1 / V)"
         onclick={() => (tool = "select")}
@@ -1187,8 +1176,8 @@
       <!-- Rectangle -->
       <button
         type="button"
-        class="tool-btn"
-        class:active={tool === "rectangle"}
+        class="btn-quiet btn-icon"
+        aria-pressed={tool === "rectangle"}
         aria-label="Add rectangle"
         title="Rectangle (2 / R)"
         disabled={!editable}
@@ -1200,8 +1189,8 @@
       <!-- Diamond -->
       <button
         type="button"
-        class="tool-btn"
-        class:active={tool === "diamond"}
+        class="btn-quiet btn-icon"
+        aria-pressed={tool === "diamond"}
         aria-label="Add diamond"
         title="Diamond (3 / D)"
         disabled={!editable}
@@ -1213,8 +1202,8 @@
       <!-- Ellipse -->
       <button
         type="button"
-        class="tool-btn"
-        class:active={tool === "ellipse"}
+        class="btn-quiet btn-icon"
+        aria-pressed={tool === "ellipse"}
         aria-label="Add ellipse"
         title="Ellipse (4 / O)"
         disabled={!editable}
@@ -1226,8 +1215,8 @@
       <!-- Arrow -->
       <button
         type="button"
-        class="tool-btn"
-        class:active={tool === "arrow"}
+        class="btn-quiet btn-icon"
+        aria-pressed={tool === "arrow"}
         aria-label="Connect shapes"
         title="Arrow (5 / A)"
         disabled={!editable}
@@ -1239,8 +1228,8 @@
       <!-- Line -->
       <button
         type="button"
-        class="tool-btn"
-        class:active={tool === "line"}
+        class="btn-quiet btn-icon"
+        aria-pressed={tool === "line"}
         aria-label="Line"
         title="Line (6 / L)"
         disabled={!editable}
@@ -1252,8 +1241,8 @@
       <!-- Draw Freehand (Pen) -->
       <button
         type="button"
-        class="tool-btn"
-        class:active={tool === "pen"}
+        class="btn-quiet btn-icon"
+        aria-pressed={tool === "pen"}
         aria-label="Draw freehand"
         title="Draw freehand (7 / P)"
         disabled={!editable}
@@ -1265,8 +1254,8 @@
       <!-- Text -->
       <button
         type="button"
-        class="tool-btn"
-        class:active={tool === "text"}
+        class="btn-quiet btn-icon"
+        aria-pressed={tool === "text"}
         aria-label="Text"
         title="Text (8 / T)"
         disabled={!editable}
@@ -1278,8 +1267,8 @@
       <!-- Sticky Note -->
       <button
         type="button"
-        class="tool-btn"
-        class:active={tool === "note"}
+        class="btn-quiet btn-icon"
+        aria-pressed={tool === "note"}
         aria-label="Sticky note"
         title="Sticky note (9 / N)"
         disabled={!editable}
@@ -1291,8 +1280,8 @@
       <!-- Eraser -->
       <button
         type="button"
-        class="tool-btn"
-        class:active={tool === "eraser"}
+        class="btn-quiet btn-icon"
+        aria-pressed={tool === "eraser"}
         aria-label="Erase object"
         title="Eraser (0 / E)"
         disabled={!editable}
@@ -1312,7 +1301,7 @@
   {#if editable}
     <button
       type="button"
-      class="btn-quiet btn-icon menu-trigger properties-trigger"
+      class="btn-icon properties-trigger"
       aria-label="Object properties"
       aria-expanded={propertiesOpen}
       onclick={() => (propertiesOpen = !propertiesOpen)}
@@ -1326,20 +1315,20 @@
       aria-label="Palette and properties"
     >
       <div class="prop-head">
-        <span class="prop-title">Palette & Properties</span>
+        <span class="prop-title">Palette and properties</span>
       </div>
 
       <div class="prop-body">
         <!-- Stroke Color -->
         <div class="prop-section">
           <span class="prop-label">Stroke</span>
-          <div class="swatches" role="radiogroup" aria-label="Stroke color">
+          <div class="swatches" role="group" aria-label="Stroke color">
             {#each colors as c}
               <button
                 type="button"
-                class="swatch"
-                class:selected={(primaryObject?.color || defaults.color) === c}
-                style:--swatch-color={`var(${c === "ink" ? "--text" : `--${c}`})`}
+                class="color-chip"
+                aria-pressed={(primaryObject?.color || defaults.color) === c}
+                style:--chip-color={`var(${c === "ink" ? "--text" : `--${c}`})`}
                 aria-label={`${c} stroke`}
                 onclick={() => patchSelected({ color: c })}
               ></button>
@@ -1350,20 +1339,20 @@
         <!-- Background / Fill -->
         <div class="prop-section">
           <span class="prop-label">Background</span>
-          <div class="swatches" role="radiogroup" aria-label="Fill color">
+          <div class="swatches" role="group" aria-label="Fill color">
             <button
               type="button"
-              class="swatch swatch-none"
-              class:selected={(primaryObject?.fill ?? defaults.fill) === "none"}
+              class="color-chip swatch-none"
+              aria-pressed={(primaryObject?.fill ?? defaults.fill) === "none"}
               aria-label="No fill"
               onclick={() => patchSelected({ fill: "none" })}
             ></button>
             {#each colors as c}
               <button
                 type="button"
-                class="swatch"
-                class:selected={(primaryObject?.fill ?? defaults.fill) === c}
-                style:--swatch-color={`var(${c === "ink" ? "--selected" : `--${c}-soft`})`}
+                class="color-chip"
+                aria-pressed={(primaryObject?.fill ?? defaults.fill) === c}
+                style:--chip-color={`var(${c === "ink" ? "--selected" : `--${c}-soft`})`}
                 aria-label={`${c} fill`}
                 onclick={() => patchSelected({ fill: c })}
               ></button>
@@ -1374,12 +1363,11 @@
         <!-- Stroke Width -->
         <div class="prop-section">
           <span class="prop-label">Stroke width</span>
-          <div class="segmented-control" role="group" aria-label="Stroke width">
+          <div class="segmented" role="group" aria-label="Stroke width">
             {#each [2, 4, 6] as w}
               <button
                 type="button"
-                class="seg-btn"
-                class:active={(primaryObject?.strokeWidth ||
+                aria-pressed={(primaryObject?.strokeWidth ||
                   defaults.strokeWidth) === w}
                 aria-label={`${w} pixel stroke`}
                 title={`${w}px`}
@@ -1394,19 +1382,17 @@
         <!-- Stroke Style -->
         <div class="prop-section">
           <span class="prop-label">Stroke style</span>
-          <div class="segmented-control" role="group" aria-label="Stroke style">
+          <div class="segmented" role="group" aria-label="Stroke style">
             <button
               type="button"
-              class="seg-btn"
-              class:active={!(primaryObject?.dashed ?? defaults.dashed)}
+              aria-pressed={!(primaryObject?.dashed ?? defaults.dashed)}
               onclick={() => patchSelected({ dashed: false })}
             >
               Solid
             </button>
             <button
               type="button"
-              class="seg-btn"
-              class:active={!!(primaryObject?.dashed ?? defaults.dashed)}
+              aria-pressed={!!(primaryObject?.dashed ?? defaults.dashed)}
               onclick={() => patchSelected({ dashed: true })}
             >
               Dashed
@@ -1418,12 +1404,11 @@
         {#if !primaryObject || primaryObject.kind === "text" || primaryObject.kind === "note"}
           <div class="prop-section">
             <span class="prop-label">Text size</span>
-            <div class="segmented-control" role="group" aria-label="Text size">
+            <div class="segmented" role="group" aria-label="Text size">
               {#each [14, 18, 24, 32] as s}
                 <button
                   type="button"
-                  class="seg-btn"
-                  class:active={(primaryObject?.fontSize ||
+                  aria-pressed={(primaryObject?.fontSize ||
                     defaults.fontSize) === s}
                   onclick={() => patchSelected({ fontSize: s })}
                 >
@@ -1468,7 +1453,7 @@
               </button>
               <button
                 type="button"
-                class="btn-quiet btn-compact danger-btn"
+                class="btn-danger-quiet btn-compact"
                 onclick={() => remove()}
                 title="Delete (Del)"
               >
@@ -1488,7 +1473,6 @@
             >
             <input
               id="wb-stroke-pts"
-              class="precision-input"
               aria-label="Stroke points"
               placeholder="100,100 200,160 300,100"
               bind:value={precisionPoints}
@@ -1509,12 +1493,12 @@
 
   <!-- Bottom-Left Floating Zoom & History Island -->
   <footer
-    class="whiteboard-zoom-dock"
+    class="card whiteboard-zoom-dock"
     aria-label="Canvas navigation and history"
   >
     <button
       type="button"
-      class="zoom-btn"
+      class="btn-quiet btn-icon"
       aria-label="Zoom out"
       title="Zoom out"
       onclick={() => zoomBy(0.8)}
@@ -1523,7 +1507,7 @@
     </button>
     <button
       type="button"
-      class="zoom-display"
+      class="btn-quiet zoom-display num"
       title="Reset zoom to 100%"
       onclick={resetZoom}
     >
@@ -1531,7 +1515,7 @@
     </button>
     <button
       type="button"
-      class="zoom-btn"
+      class="btn-quiet btn-icon"
       aria-label="Zoom in"
       title="Zoom in"
       onclick={() => zoomBy(1.25)}
@@ -1543,7 +1527,7 @@
 
     <button
       type="button"
-      class="zoom-btn"
+      class="btn-quiet btn-icon"
       aria-label="Undo"
       title="Undo (Ctrl+Z)"
       disabled={!editable || !history.length}
@@ -1553,7 +1537,7 @@
     </button>
     <button
       type="button"
-      class="zoom-btn"
+      class="btn-quiet btn-icon"
       aria-label="Redo"
       title="Redo (Ctrl+Y)"
       disabled={!editable || !future.length}
@@ -1565,7 +1549,7 @@
 
   <!-- Save State Indicator & Error Banner -->
   <div class="status-overlay">
-    <span class="save-state" role="status">
+    <span class="pill" role="status">
       <Icon name={saving ? "clock" : dirty ? "circle" : "check"} size={14} />
       <span>
         {board.archived
@@ -1688,19 +1672,6 @@
     z-index: var(--layer-overlay);
   }
 
-  .menu-trigger {
-    width: 40px;
-    height: 40px;
-    border-radius: var(--radius-md);
-    background: var(--surface-float);
-    border: 1px solid var(--border);
-    box-shadow: var(--shadow-sm);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: var(--text);
-  }
-
   .whiteboard-menu {
     position: absolute;
     top: 48px;
@@ -1708,10 +1679,7 @@
     width: min(260px, calc(100vw - 2 * var(--space-4)));
     max-height: calc(100dvh - 8rem);
     overflow-y: auto;
-    background: var(--surface-float);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-overlay);
+    box-shadow: var(--shadow-float);
     padding: var(--space-3);
     display: flex;
     flex-direction: column;
@@ -1722,28 +1690,6 @@
     display: flex;
     flex-direction: column;
     gap: 4px;
-  }
-
-  .field-label {
-    font-size: var(--text-xs);
-    color: var(--text-muted);
-  }
-
-  .title-input {
-    width: 100%;
-    background: var(--surface-raised);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
-    padding: 6px 8px;
-    font: inherit;
-    font-weight: 500;
-    color: var(--text);
-  }
-
-  .workspace-slug {
-    font-size: var(--text-xs);
-    color: var(--text-secondary);
-    margin: 0;
   }
 
   .menu-divider {
@@ -1759,26 +1705,11 @@
   }
 
   .menu-item {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
+    justify-content: flex-start;
     width: 100%;
-    padding: 8px 10px;
-    background: transparent;
-    border: none;
-    border-radius: var(--radius-sm);
-    color: var(--text);
-    font-size: var(--text-sm);
-    cursor: pointer;
+    padding: 0 var(--space-3);
+    font-size: var(--text-small);
     text-align: left;
-  }
-
-  .menu-item:hover:not(:disabled) {
-    background: var(--selected);
-  }
-
-  .danger-item {
-    color: var(--danger);
   }
 
   /* Top-Centered Floating Island Dock (Toolbar) */
@@ -1794,37 +1725,11 @@
   }
 
   .whiteboard-dock {
-    background: var(--surface-float);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-pill);
-    box-shadow: var(--shadow-overlay);
-    padding: 4px 8px;
+    box-shadow: var(--shadow-float);
+    padding: var(--space-1);
     display: flex;
     align-items: center;
     gap: 3px;
-  }
-
-  .tool-btn {
-    width: 36px;
-    height: 36px;
-    border-radius: var(--radius-pill);
-    border: none;
-    background: transparent;
-    color: var(--text-secondary);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-  }
-
-  .tool-btn:hover:not(:disabled) {
-    background: var(--selected);
-    color: var(--text);
-  }
-
-  .tool-btn.active {
-    background: var(--accent-soft);
-    color: var(--accent);
   }
 
   .dock-sep {
@@ -1848,16 +1753,6 @@
     white-space: nowrap;
   }
 
-  .canvas-hint kbd {
-    background: var(--surface-raised);
-    border: 1px solid var(--line);
-    border-radius: 4px;
-    padding: 1px 5px;
-    font-size: 11px;
-    font-family: var(--font-mono);
-    color: var(--text-secondary);
-  }
-
   /* Right Floating Properties Palette */
   .properties-trigger {
     position: absolute;
@@ -1871,10 +1766,7 @@
     right: var(--space-4);
     z-index: var(--layer-overlay);
     width: min(240px, calc(100% - 2 * var(--space-4)));
-    background: var(--surface-float);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-overlay);
+    box-shadow: var(--shadow-float);
     padding: var(--space-3);
     max-height: calc(100vh - 120px);
     overflow-y: auto;
@@ -1890,8 +1782,6 @@
   .prop-title {
     font-size: var(--text-xs);
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
     color: var(--text-muted);
   }
 
@@ -1918,21 +1808,8 @@
     gap: 6px;
   }
 
-  .swatch {
-    width: 22px;
-    height: 22px;
-    border-radius: 4px;
-    background: var(--swatch-color);
-    border: 1px solid var(--line);
-    cursor: pointer;
-  }
-
-  .swatch.selected {
-    outline: 2px solid var(--accent);
-    outline-offset: 1px;
-  }
-
-  .swatch-none {
+  .swatch-none,
+  .swatch-none:hover:not(:disabled) {
     background: repeating-linear-gradient(
       45deg,
       transparent,
@@ -1940,35 +1817,6 @@
       var(--line) 3px,
       var(--line) 4px
     );
-  }
-
-  .segmented-control {
-    display: flex;
-    background: var(--surface-raised);
-    border-radius: var(--radius-sm);
-    padding: 2px;
-    gap: 2px;
-  }
-
-  .seg-btn {
-    flex: 1;
-    padding: 4px 6px;
-    border: none;
-    border-radius: calc(var(--radius-sm) - 2px);
-    background: transparent;
-    color: var(--text-secondary);
-    font-size: var(--text-xs);
-    font-weight: 500;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-
-  .seg-btn.active {
-    background: var(--surface-float);
-    color: var(--text);
-    box-shadow: var(--shadow-sm);
   }
 
   .line-sample {
@@ -1985,17 +1833,8 @@
   }
 
   .btn-compact {
-    padding: 4px 8px;
+    padding: 0 var(--space-2);
     font-size: var(--text-xs);
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    border-radius: var(--radius-sm);
-    border: 1px solid var(--line);
-  }
-
-  .danger-btn {
-    color: var(--danger);
   }
 
   /* Precision Drawer */
@@ -2013,15 +1852,8 @@
     margin-top: 6px;
   }
 
-  .precision-input {
-    width: 100%;
-    background: var(--surface-raised);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
-    padding: 4px 6px;
-    font-size: var(--text-xs);
-    font-family: var(--font-mono);
-    color: var(--text);
+  .segmented button {
+    flex: 1;
   }
 
   /* Bottom-Left Floating Zoom Island */
@@ -2030,42 +1862,16 @@
     bottom: var(--space-4);
     left: var(--space-4);
     z-index: var(--layer-overlay);
-    background: var(--surface-float);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-pill);
-    box-shadow: var(--shadow-overlay);
-    padding: 4px 8px;
+    box-shadow: var(--shadow-float);
+    padding: var(--space-1);
     display: flex;
     align-items: center;
     gap: 4px;
   }
 
-  .zoom-btn {
-    width: 28px;
-    height: 28px;
-    border-radius: 50%;
-    border: none;
-    background: transparent;
-    color: var(--text-secondary);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-  }
-
-  .zoom-btn:hover:not(:disabled) {
-    background: var(--selected);
-    color: var(--text);
-  }
-
   .zoom-display {
-    border: none;
-    background: transparent;
+    padding: 0 var(--space-1);
     font-size: var(--text-xs);
-    font-weight: 600;
-    color: var(--text);
-    padding: 0 4px;
-    cursor: pointer;
   }
 
   /* Save State Indicator */
@@ -2078,18 +1884,6 @@
     flex-direction: column;
     align-items: flex-end;
     gap: var(--space-2);
-  }
-
-  .save-state {
-    font-size: var(--text-xs);
-    color: var(--text-muted);
-    background: var(--surface-float);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-pill);
-    padding: 4px 10px;
-    display: flex;
-    align-items: center;
-    gap: 6px;
   }
 
   /* Inline Text Box */
@@ -2120,14 +1914,13 @@
       overflow-x: auto;
       justify-content: flex-start;
     }
-    .whiteboard-dock .tool-btn {
-      flex: none;
-      width: var(--control-height);
-      height: var(--control-height);
-    }
 
     .whiteboard-zoom-dock {
-      bottom: calc(var(--space-4) + 56px);
+      bottom: calc(var(--control-height) + 2 * var(--space-4));
+    }
+
+    .status-overlay {
+      bottom: calc(2 * var(--control-height) + 3 * var(--space-4));
     }
 
     .canvas-hint {

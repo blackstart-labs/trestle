@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { ask, askDiscard } from "../lib/confirm";
+  import { guardLeave } from "../lib/leave";
   import KnowledgeGraph from "./KnowledgeGraph.svelte";
   import Button from "../ui/Button.svelte";
   import Select from "../ui/Select.svelte";
@@ -228,18 +230,18 @@
     }
   }
 
-  function canLeave() {
+  async function canLeave() {
     return (
       !busy &&
       (!dirty ||
-        confirm(
-          "Discard unsaved document changes? Export Markdown first if you want to keep your draft.",
-        ))
+        (await askDiscard(
+          "Export Markdown first if you want to keep your draft.",
+        )))
     );
   }
 
   async function showArchived(value: boolean) {
-    if (!canLeave() || value === archived) return;
+    if (value === archived || !(await canLeave())) return;
     archived = value;
     current = null;
     treeQuery = "";
@@ -257,7 +259,7 @@
   }
 
   async function open(id: string) {
-    if (!canLeave()) return;
+    if (!(await canLeave())) return;
     busy = true;
     error = "";
     try {
@@ -270,8 +272,8 @@
     }
   }
 
-  function create(parentId = "") {
-    if (!canLeave()) return;
+  async function create(parentId = "") {
+    if (!(await canLeave())) return;
     setPage({
       id: "",
       workspace_id: workspace.id,
@@ -376,10 +378,13 @@
   async function restore(version: number) {
     if (
       !current ||
-      !canLeave() ||
-      !confirm(
-        `Load revision ${version} into the editor? Save it as a new revision to restore.`,
-      )
+      !(await canLeave()) ||
+      !(await ask({
+        title: `Load revision ${version}?`,
+        description:
+          "It opens as a draft. Save it as a new revision to restore it.",
+        confirm: "Load revision",
+      }))
     )
       return;
     busy = true;
@@ -413,7 +418,7 @@
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
     if (!file) return;
-    if (!canLeave()) {
+    if (!(await canLeave())) {
       input.value = "";
       return;
     }
@@ -486,14 +491,11 @@
         e.returnValue = "";
       }
     };
-    const navigate = (e: Event) => {
-      if (!canLeave()) e.preventDefault();
-    };
+    const release = guardLeave(canLeave);
     window.addEventListener("beforeunload", unload);
-    window.addEventListener("trestle:before-navigate", navigate);
     return () => {
       window.removeEventListener("beforeunload", unload);
-      window.removeEventListener("trestle:before-navigate", navigate);
+      release();
     };
   });
 </script>
@@ -509,8 +511,8 @@
   <div class="page-actions">
     <Button
       disabled={busy}
-      onclick={() => {
-        if (canLeave()) {
+      onclick={async () => {
+        if (await canLeave()) {
           graphOpen = !graphOpen;
           if (!graphOpen) void load();
         }
@@ -588,25 +590,23 @@
     }}
   />
 {:else}
-  <!-- Trilium Notes-Inspired 3-Pane Architecture -->
-  <div class="trilium-workspace">
+  <div class="documents-layout">
     <!-- Left Pane: Hierarchical Tree Navigation -->
-    <aside class="trilium-tree card" aria-label="Document hierarchy">
+    <aside class="document-tree card" aria-label="Document hierarchy">
       <div class="tree-header">
-        <div class="tree-search-bar">
-          <Icon name="search" size={14} class="tree-search-icon" />
+        <label class="search-field">
+          <Icon name="search" size={16} />
           <input
             type="search"
-            class="tree-search-input"
             placeholder="Filter notes…"
             bind:value={treeQuery}
             aria-label="Filter documents by title or tag"
           />
-        </div>
+        </label>
         {#if canEdit && !archived}
           <button
             type="button"
-            class="btn-quiet tree-btn-icon"
+            class="btn-quiet btn-icon"
             title="Create root document"
             aria-label="Create root document"
             onclick={() => create()}
@@ -637,10 +637,10 @@
           </div>
         {:else if !pages.length}
           <div class="empty tree-empty">
-            <span class="tile empty-mark"><Icon name="layers" /></span>
-            <h2>
+            <span class="empty-mark"><Icon name="layers" /></span>
+            <h3>
               {archived ? "No archived documents" : "Build your knowledge base"}
-            </h2>
+            </h3>
             <p>
               {archived
                 ? "Archived documents appear here and can be restored by managers."
@@ -674,7 +674,7 @@
                       {#if hasChildren}
                         <button
                           type="button"
-                          class="tree-expander"
+                          class="btn-quiet tree-expander"
                           aria-label={isExpanded
                             ? "Collapse note"
                             : "Expand note"}
@@ -691,7 +691,7 @@
 
                       <button
                         type="button"
-                        class="tree-node-link"
+                        class="btn-quiet tree-node-link"
                         onclick={() => open(node.doc.id)}
                       >
                         <Icon
@@ -707,7 +707,7 @@
                           {node.doc.title || "Untitled document"}
                         </span>
                         {#if hasChildren}
-                          <span class="tree-node-count"
+                          <span class="pill num tree-node-count"
                             >{node.children.length}</span
                           >
                         {/if}
@@ -716,7 +716,7 @@
                       {#if canEdit && !archived}
                         <button
                           type="button"
-                          class="tree-row-action"
+                          class="btn-quiet btn-icon"
                           title="Add sub-note"
                           aria-label={`Add sub-note under ${node.doc.title}`}
                           onclick={(e) => {
@@ -740,7 +740,7 @@
             {@render renderTreeNodes(docTree, 0)}
           </nav>
           {#if !docTree.length}
-            <p class="empty-note">No matching documents on this page.</p>
+            <p class="note">No matching documents on this page.</p>
           {/if}
           {#if more}
             <div class="tree-archive-filter">
@@ -754,16 +754,15 @@
     </aside>
 
     <!-- Center Pane: Document Reader & Editor -->
-    <section class="trilium-editor card" aria-label="Document editor">
+    <section class="document-editor card" aria-label="Document editor">
       {#if current}
         <header class="editor-header">
-          <!-- Trilium Breadcrumb Ancestry Trail -->
           <nav aria-label="Breadcrumb" class="breadcrumbs">
             <button
               type="button"
-              class="breadcrumb-root"
-              onclick={() => {
-                if (canLeave()) current = null;
+              class="btn-link"
+              onclick={async () => {
+                if (await canLeave()) current = null;
               }}
             >
               <Icon name="layers" size={13} />
@@ -773,7 +772,7 @@
               <span class="breadcrumb-sep">/</span>
               <button
                 type="button"
-                class="breadcrumb-item"
+                class="btn-link"
                 onclick={() => open(ancestor.id)}
               >
                 {ancestor.title}
@@ -802,21 +801,21 @@
           <div class="editor-status-bar">
             <div class="status-tags">
               {#if current.id}
-                <span class="meta-pill">v{current.version}</span>
+                <span class="pill">v{current.version}</span>
               {:else}
-                <span class="meta-pill new-pill">Draft</span>
+                <span class="pill" data-tone="accent">Draft</span>
               {/if}
               {#if dirty}
-                <span class="status-chip chip-warning">Unsaved changes</span>
+                <span class="pill" data-tone="warning">Unsaved changes</span>
               {:else if current.id}
-                <span class="status-chip chip-success">Saved</span>
+                <span class="pill" data-tone="success">Saved</span>
               {/if}
               {#if current.archived}
-                <span class="status-chip chip-neutral">Archived</span>
+                <span class="pill">Archived</span>
               {/if}
             </div>
 
-            <div class="reading-stats">
+            <div class="reading-stats num">
               <span>{wordCount} words</span>
               <span>·</span>
               <span>~{readTime} min read</span>
@@ -857,10 +856,9 @@
           </section>
         {/if}
       {:else}
-        <div class="editor-empty">
-          <span class="tile empty-mark"><Icon name="document" size={28} /></span
-          >
-          <h2>Select a note to read or edit</h2>
+        <div class="empty">
+          <span class="empty-mark"><Icon name="document" size={22} /></span>
+          <h3>Select a note to read or edit</h3>
           <p>
             Choose a document from the tree on the left, or create a new one to
             begin writing.
@@ -872,7 +870,7 @@
     <!-- Right Pane: Attributes & Relations Inspector -->
     {#if current}
       <aside
-        class="trilium-inspector card"
+        class="document-inspector card"
         aria-label="Document attributes and context"
       >
         <div class="inspector-section">
@@ -885,7 +883,7 @@
               placeholder="e.g. engineering, architecture"
               disabled={busy || !editable}
             />
-            <small class="field-hint">Up to 20 tags, 40 characters each.</small>
+            <p class="note">Up to 20 tags, 40 characters each.</p>
           </div>
 
           <div class="stat-rows">
@@ -971,14 +969,14 @@
 
           {#if currentChildren.length > 0}
             <div class="subnotes-box">
-              <span class="subnotes-title"
-                >Direct Sub-notes ({currentChildren.length})</span
+              <span class="inspector-heading"
+                >Direct sub-notes ({currentChildren.length})</span
               >
               <div class="subnotes-list">
                 {#each currentChildren as child}
                   <button
                     type="button"
-                    class="subnote-link"
+                    class="linked-card"
                     onclick={() => open(child.id)}
                   >
                     <Icon name="document" size={13} />
@@ -998,7 +996,7 @@
               {#each backlinks as bl}
                 <button
                   type="button"
-                  class="backlink-card"
+                  class="linked-card"
                   disabled={busy}
                   onclick={() => open(bl.id)}
                 >
@@ -1008,7 +1006,7 @@
               {/each}
             </div>
           {:else}
-            <p class="empty-note">No incoming links to this note.</p>
+            <p class="note">No incoming links to this note.</p>
           {/if}
         </div>
 
@@ -1058,11 +1056,11 @@
   >
     <div class="history-list">
       {#each history as rev}
-        <div class="history-row">
+        <div class="inset history-row">
           <div class="history-info">
-            <span class="history-ver">v{rev.version}</span>
+            <span class="pill num">v{rev.version}</span>
             <span class="history-title">{rev.title}</span>
-            <span class="history-date">{relativeTime(rev.updated_at)}</span>
+            <span class="note">{relativeTime(rev.updated_at)}</span>
           </div>
           {#if editable}
             <Button
@@ -1078,7 +1076,7 @@
           {/if}
         </div>
       {:else}
-        <p class="empty-note">No revision snapshots recorded yet.</p>
+        <p class="note">No revision snapshots recorded yet.</p>
       {/each}
     </div>
   </Modal>
@@ -1113,7 +1111,7 @@
 {#if success}<Toast message={success} onclear={() => (success = null)} />{/if}
 
 <style>
-  .trilium-workspace {
+  .documents-layout {
     display: grid;
     grid-template-columns: 280px minmax(0, 1fr) 280px;
     gap: var(--space-4);
@@ -1123,35 +1121,31 @@
   }
 
   @media (max-width: 1100px) {
-    .trilium-workspace {
+    .documents-layout {
       grid-template-columns: 260px minmax(0, 1fr);
     }
-    .trilium-inspector {
+    .document-inspector {
       grid-column: 1 / -1;
     }
   }
 
   @media (max-width: 768px) {
-    .trilium-workspace {
+    .documents-layout {
       grid-template-columns: 1fr;
     }
   }
 
   /* ── Tree Sidebar ─────────────────────────────────────────────── */
-  .trilium-tree {
-    background: var(--surface-float);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
+  .document-tree {
     display: flex;
     flex-direction: column;
     min-height: 520px;
     max-height: calc(100vh - 180px);
     overflow: hidden;
-    box-shadow: var(--shadow-sm);
   }
 
   @media (max-width: 48rem) {
-    .trilium-tree {
+    .document-tree {
       min-height: 0;
       max-height: 42dvh;
     }
@@ -1163,42 +1157,6 @@
     gap: var(--space-2);
     padding: var(--space-3);
     border-bottom: 1px solid var(--line);
-    background: var(--surface-raised);
-  }
-
-  .tree-search-bar {
-    position: relative;
-    flex: 1;
-    display: flex;
-    align-items: center;
-  }
-
-  :global(.tree-search-icon) {
-    position: absolute;
-    left: 8px;
-    color: var(--text-muted);
-    pointer-events: none;
-  }
-
-  .tree-search-input {
-    width: 100%;
-    padding: 6px 10px 6px 28px;
-    font-size: var(--text-xs);
-    border-radius: var(--radius-sm);
-    border: 1px solid var(--border);
-    background: var(--surface);
-    color: var(--text);
-  }
-
-  .tree-btn-icon {
-    width: 30px;
-    height: 30px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: var(--radius-sm);
-    flex-shrink: 0;
-    color: var(--text-secondary);
   }
 
   .tree-archive-filter {
@@ -1245,11 +1203,11 @@
     border-radius: var(--radius-sm);
     margin: 1px var(--space-1);
     color: var(--text-secondary);
-    transition: background var(--duration-fast) var(--ease-out);
+    transition: background-color var(--transition-fast);
   }
 
   .tree-row:hover {
-    background: var(--surface-raised);
+    background: var(--hover);
     color: var(--text);
   }
 
@@ -1260,39 +1218,24 @@
   }
 
   .tree-expander {
-    width: 20px;
-    height: 20px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border: none;
-    background: transparent;
-    color: var(--text-muted);
-    border-radius: 3px;
-    cursor: pointer;
+    width: 1.5rem;
+    padding: 0;
     flex-shrink: 0;
   }
 
   .tree-expander-spacer {
-    width: 20px;
+    width: 1.5rem;
     flex-shrink: 0;
   }
 
   .tree-node-link {
     flex: 1;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    border: none;
-    background: transparent;
+    min-width: 0;
+    justify-content: flex-start;
+    padding: 0;
     color: inherit;
-    font-size: var(--text-sm);
-    text-align: left;
-    cursor: pointer;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-    padding: 4px 0;
+    font-size: var(--text-small);
+    font-weight: inherit;
   }
 
   :global(.tree-node-icon) {
@@ -1311,41 +1254,12 @@
   }
 
   .tree-node-count {
-    font-size: 11px;
-    color: var(--text-muted);
-    background: var(--surface-raised);
-    border-radius: var(--radius-pill);
-    padding: 1px 6px;
     margin-left: auto;
     flex-shrink: 0;
   }
 
-  .tree-row-action {
-    width: var(--control-height);
-    height: var(--control-height);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border: none;
-    background: transparent;
-    color: var(--text-muted);
-    border-radius: 3px;
-    cursor: pointer;
-    margin-left: 2px;
-    flex-shrink: 0;
-  }
-
-  .tree-row-action:hover {
-    background: var(--surface-raised);
-    color: var(--text);
-  }
-
   /* ── Center Editor Pane ────────────────────────────────────────── */
-  .trilium-editor {
-    background: var(--surface-float);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-sm);
+  .document-editor {
     display: flex;
     flex-direction: column;
     min-height: 520px;
@@ -1363,28 +1277,13 @@
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: 0 var(--space-1);
     font-size: var(--text-xs);
     color: var(--text-muted);
   }
 
-  .breadcrumb-root,
-  .breadcrumb-item {
-    border: none;
-    background: transparent;
-    color: var(--text-secondary);
-    cursor: pointer;
-    padding: 2px 4px;
-    border-radius: 3px;
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-  }
-
-  .breadcrumb-root:hover,
-  .breadcrumb-item:hover {
-    background: var(--surface-raised);
-    color: var(--text);
+  .breadcrumbs button {
+    font-size: var(--text-xs);
   }
 
   .breadcrumb-sep {
@@ -1402,8 +1301,8 @@
 
   .title-input {
     font-size: var(--text-title);
-    font-weight: 650;
-    letter-spacing: -0.02em;
+    font-weight: var(--weight-heading);
+    letter-spacing: var(--tracking-heading);
     color: var(--text);
     border: 1px solid transparent;
     border-radius: var(--radius-sm);
@@ -1433,42 +1332,6 @@
     gap: 6px;
   }
 
-  .meta-pill {
-    padding: 2px 8px;
-    border-radius: var(--radius-pill);
-    background: var(--surface-raised);
-    color: var(--text-secondary);
-    font-weight: 500;
-    font-size: 11px;
-  }
-
-  .meta-pill.new-pill {
-    background: var(--accent-soft);
-    color: var(--accent);
-  }
-
-  .status-chip {
-    padding: 2px 8px;
-    border-radius: var(--radius-pill);
-    font-size: 11px;
-    font-weight: 600;
-  }
-
-  .chip-warning {
-    background: var(--warning-soft);
-    color: var(--warning);
-  }
-
-  .chip-success {
-    background: var(--success-soft);
-    color: var(--success);
-  }
-
-  .chip-neutral {
-    background: var(--surface-raised);
-    color: var(--text-muted);
-  }
-
   .reading-stats {
     color: var(--text-muted);
     display: flex;
@@ -1481,28 +1344,6 @@
     flex: 1;
     display: flex;
     flex-direction: column;
-  }
-
-  .editor-empty {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    flex: 1;
-    padding: var(--space-6);
-    text-align: center;
-    color: var(--text-secondary);
-  }
-
-  .editor-empty h2 {
-    margin-top: var(--space-3);
-    color: var(--text);
-  }
-
-  .editor-empty p {
-    max-width: 24rem;
-    margin: var(--space-2) 0 var(--space-4);
-    font-size: var(--text-sm);
   }
 
   /* Linked documents section */
@@ -1523,9 +1364,7 @@
   .linked-head h2 {
     font-size: var(--text-xs);
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    margin: 0;
+    letter-spacing: 0;
   }
 
   .linked-grid {
@@ -1535,29 +1374,14 @@
   }
 
   .linked-card {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 6px 10px;
-    border-radius: var(--radius-sm);
-    border: 1px solid var(--line);
-    background: var(--surface-raised);
-    color: var(--text);
+    justify-content: flex-start;
+    padding: 0 var(--space-3);
     font-size: var(--text-xs);
-    cursor: pointer;
-  }
-
-  .linked-card:hover {
-    border-color: var(--accent);
-    color: var(--accent);
+    text-align: left;
   }
 
   /* ── Right Inspector Pane ───────────────────────────────────────── */
-  .trilium-inspector {
-    background: var(--surface-float);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-sm);
+  .document-inspector {
     padding: var(--space-4);
     display: flex;
     flex-direction: column;
@@ -1580,10 +1404,8 @@
   .inspector-heading {
     font-size: var(--text-xs);
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
+    letter-spacing: 0;
     color: var(--text-muted);
-    margin: 0 0 4px;
   }
 
   .stat-rows {
@@ -1608,11 +1430,6 @@
     font-weight: 500;
   }
 
-  .field-hint {
-    font-size: 11px;
-    color: var(--text-muted);
-  }
-
   .search-input-group {
     display: flex;
     gap: 4px;
@@ -1634,43 +1451,11 @@
     gap: 4px;
   }
 
-  .subnotes-title {
-    font-size: 11px;
-    color: var(--text-muted);
-    font-weight: 600;
-  }
-
   .subnotes-list,
   .backlinks-list {
     display: flex;
     flex-direction: column;
     gap: 2px;
-  }
-
-  .subnote-link,
-  .backlink-card {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 6px 8px;
-    border-radius: var(--radius-sm);
-    border: 1px solid var(--line);
-    background: var(--surface-raised);
-    color: var(--text);
-    font-size: var(--text-xs);
-    cursor: pointer;
-    text-align: left;
-  }
-
-  .subnote-link:hover,
-  .backlink-card:hover {
-    border-color: var(--accent);
-  }
-
-  .empty-note {
-    font-size: var(--text-xs);
-    color: var(--text-muted);
-    margin: 0;
   }
 
   .actions-section {
@@ -1692,26 +1477,15 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: var(--space-3);
+    flex-wrap: wrap;
     padding: var(--space-2) var(--space-3);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
-    background: var(--surface-raised);
   }
 
   .history-info {
     display: flex;
     align-items: center;
     gap: var(--space-2);
-  }
-
-  .history-ver {
-    font-weight: 600;
-    color: var(--accent);
-  }
-
-  .history-date {
-    font-size: var(--text-xs);
-    color: var(--text-muted);
   }
 
   .import-button {

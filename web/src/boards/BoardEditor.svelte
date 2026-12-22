@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, tick, untrack } from "svelte";
+  import { ask, askArchive } from "../lib/confirm";
   import Icon, { type IconName } from "../ui/Icon.svelte";
   import Button from "../ui/Button.svelte";
   import Select from "../ui/Select.svelte";
@@ -320,16 +321,20 @@
         : [...new Set([...ids, ...group])]
       : group;
   }
-  function remove(targets = ids, ask = true) {
+  async function remove(targets = ids, confirmFirst = true) {
     const removable = scene.elements
       .filter((e) => targets.includes(e.id) && !e.locked)
       .map((e) => e.id);
     if (
       !removable.length ||
-      (ask &&
-        !confirm(
-          `Remove ${removable.length} selected object(s) and connected lines? Undo can restore them in this editing session.`,
-        ))
+      (confirmFirst &&
+        !(await ask({
+          title: `Remove ${removable.length} selected ${removable.length === 1 ? "object" : "objects"}?`,
+          description:
+            "Connected lines are removed too. Undo can restore them in this editing session.",
+          confirm: "Remove",
+          danger: true,
+        })))
     )
       return;
     if (
@@ -850,14 +855,7 @@
   }
   async function fileAction(action: string) {
     if (action === "archive") {
-      if (
-        confirm(
-          board.archived
-            ? "Restore this board so Workspace members can edit it?"
-            : "Archive this board? It remains readable and can be restored.",
-        )
-      )
-        onsave(!board.archived);
+      if (await askArchive("board", board.archived)) onsave(!board.archived);
       return;
     }
     finishText();
@@ -1123,7 +1121,6 @@
       {#each [{ value: "select", label: "Select objects", icon: "select" }, { value: "hand", label: "Pan canvas", icon: "hand" }, { value: "connector", label: "Connect shapes", icon: "connector" }, { value: "pen", label: "Draw freehand", icon: "pencil" }, { value: "eraser", label: "Erase object", icon: "trash" }] as t}<button
           type="button"
           class="btn-quiet btn-icon"
-          class:active-tool={tool === t.value}
           aria-label={t.label}
           aria-pressed={tool === t.value}
           disabled={!editable && !["hand", "select"].includes(t.value)}
@@ -1732,11 +1729,6 @@
     gap: var(--space-1);
     padding-inline: var(--space-2);
     border-right: 1px solid var(--line);
-  }
-  .active-tool,
-  button[aria-pressed="true"] {
-    background: var(--accent-soft);
-    color: var(--accent);
   }
   .bold-button {
     min-width: var(--control-height);

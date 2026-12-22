@@ -1,5 +1,9 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { formatDueDate } from "../lib/identity";
+  import Icon from "../ui/Icon.svelte";
+  import { ask, askDiscard } from "../lib/confirm";
+  import { guardLeave } from "../lib/leave";
   import Button from "../ui/Button.svelte";
   import Select from "../ui/Select.svelte";
   import DatePicker from "../ui/DatePicker.svelte";
@@ -82,8 +86,11 @@
     measurement = $state<number | null>(null);
   const dirty = $derived(!!draft && JSON.stringify(draft) !== baseline);
   const editable = $derived(canEdit && !current?.archived);
-  function canLeave() {
-    return !busy && (!dirty || confirm("Discard unsaved planning changes?"));
+  async function canLeave() {
+    return (
+      !busy &&
+      (!dirty || (await askDiscard("This plan's changes have not been saved.")))
+    );
   }
   async function load() {
     loading = true;
@@ -142,7 +149,7 @@
     current = d.item;
   }
   async function open(id: string) {
-    if (!canLeave()) return;
+    if (!(await canLeave())) return;
     busy = true;
     error = "";
     try {
@@ -155,8 +162,8 @@
       busy = false;
     }
   }
-  function create(type = kind, parent: string | null = null) {
-    if (!canLeave()) return;
+  async function create(type = kind, parent: string | null = null) {
+    if (!(await canLeave())) return;
     setItem({
       id: "",
       kind: type,
@@ -236,9 +243,11 @@
     if (
       !remove &&
       (current.kind === "cycle" || current.kind === "module") &&
-      !confirm(
-        `Assign ${task.human_key} here? This replaces its current ${current.kind} assignment.`,
-      )
+      !(await ask({
+        title: `Assign ${task.human_key} here?`,
+        description: `This replaces its current ${current.kind} assignment.`,
+        confirm: "Assign task",
+      }))
     )
       return;
     busy = true;
@@ -276,19 +285,16 @@
   onMount(() => {
     void load();
     void metadata();
-    const guard = (e: Event) => {
-      if (!canLeave()) e.preventDefault();
-    };
+    const release = guardLeave(canLeave);
     const unload = (e: BeforeUnloadEvent) => {
       if (dirty || busy) {
         e.preventDefault();
         e.returnValue = "";
       }
     };
-    window.addEventListener("trestle:before-navigate", guard);
     window.addEventListener("beforeunload", unload);
     return () => {
-      window.removeEventListener("trestle:before-navigate", guard);
+      release();
       window.removeEventListener("beforeunload", unload);
     };
   });
@@ -304,8 +310,8 @@
   <div class="page-actions">
     {#if current}<Button
         disabled={busy}
-        onclick={() => {
-          if (canLeave()) {
+        onclick={async () => {
+          if (await canLeave()) {
             current = null;
             draft = null;
             void load();
@@ -336,10 +342,12 @@
 {#if draft && current}
   <div class="planning-layout">
     <section class="panel plan-form">
-      <h3>{kinds.find((k) => k.value === draft?.kind)?.label}</h3>
-      {#if dirty}<p>Unsaved changes</p>{/if}{#if current.archived}<p>
-          Archived
-        </p>{/if}
+      <div class="plan-head">
+        <h3>{kinds.find((k) => k.value === draft?.kind)?.label}</h3>
+        {#if dirty}<span class="pill" data-tone="warning">Unsaved changes</span
+          >{/if}
+        {#if current.archived}<span class="pill">Archived</span>{/if}
+      </div>
       <div class="field">
         <label for="plan-title">Title</label><input
           id="plan-title"
@@ -356,57 +364,74 @@
         readonly={!editable}
       />
       <div class="form-grid">
-        <Select
-          label="Plan status"
-          value={draft.status}
-          options={statuses}
-          disabled={busy || !editable}
-          onchange={(v) => {
-            if (draft) draft.status = v;
-          }}
-        />
-        <Select
-          label="Project"
-          value={draft.project_id || ""}
-          options={[
-            { value: "", label: "No project" },
-            ...projects.map((p) => ({ value: p.id, label: p.name })),
-          ]}
-          disabled={busy || !editable}
-          onchange={(v) => {
-            if (draft) draft.project_id = v || null;
-          }}
-        />
-        <Select
-          label="Owner"
-          value={draft.owner_id || ""}
-          options={[
-            { value: "", label: "Unassigned" },
-            ...members.map((m) => ({
-              value: m.user_id,
-              label: m.display_name,
-            })),
-          ]}
-          disabled={busy || !editable}
-          onchange={(v) => {
-            if (draft) draft.owner_id = v || null;
-          }}
-        />
-        <DatePicker
-          label="Start date"
-          value={draft.start_date || ""}
-          disabled={busy || !editable}
-          onchange={(v) => {
-            if (draft) draft.start_date = v || null;
-          }}
-        /><DatePicker
-          label="Due date"
-          value={draft.due_date || ""}
-          disabled={busy || !editable}
-          onchange={(v) => {
-            if (draft) draft.due_date = v || null;
-          }}
-        />
+        <div class="field">
+          <label for="plan-status">Plan status</label>
+          <Select
+            id="plan-status"
+            value={draft.status}
+            options={statuses}
+            disabled={busy || !editable}
+            onchange={(v) => {
+              if (draft) draft.status = v;
+            }}
+          />
+        </div>
+        <div class="field">
+          <label for="plan-project">Project</label>
+          <Select
+            id="plan-project"
+            value={draft.project_id || ""}
+            options={[
+              { value: "", label: "No project" },
+              ...projects.map((p) => ({ value: p.id, label: p.name })),
+            ]}
+            disabled={busy || !editable}
+            onchange={(v) => {
+              if (draft) draft.project_id = v || null;
+            }}
+          />
+        </div>
+        <div class="field">
+          <label for="plan-owner">Owner</label>
+          <Select
+            id="plan-owner"
+            value={draft.owner_id || ""}
+            options={[
+              { value: "", label: "Unassigned" },
+              ...members.map((m) => ({
+                value: m.user_id,
+                label: m.display_name,
+              })),
+            ]}
+            disabled={busy || !editable}
+            onchange={(v) => {
+              if (draft) draft.owner_id = v || null;
+            }}
+          />
+        </div>
+        <div class="field">
+          <label for="plan-start">Start date</label>
+          <DatePicker
+            id="plan-start"
+            label="Start date"
+            value={draft.start_date || ""}
+            disabled={busy || !editable}
+            onchange={(v) => {
+              if (draft) draft.start_date = v || null;
+            }}
+          />
+        </div>
+        <div class="field">
+          <label for="plan-due">Due date</label><DatePicker
+            id="plan-due"
+            label="Due date"
+            value={draft.due_date || ""}
+            disabled={busy || !editable}
+            onchange={(v) => {
+              if (draft) draft.due_date = v || null;
+            }}
+          />
+        </div>
       </div>
       {#if draft.kind === "key_result"}<div class="form-grid">
           <div class="field">
@@ -447,22 +472,25 @@
         </div>
         <Button disabled={busy || !editable} onclick={findParents}
           >Find parent plans</Button
-        ><Select
-          label="Parent plan"
-          value={draft.parent_id || ""}
-          disabled={busy || !editable}
-          options={[
-            { value: "", label: "Choose a parent" },
-            ...(draft.parent_id &&
-            !parents.some((p) => p.id === draft?.parent_id)
-              ? [{ value: draft.parent_id, label: "Current parent" }]
-              : []),
-            ...parents.map((p) => ({ value: p.id, label: p.title })),
-          ]}
-          onchange={(v) => {
-            if (draft) draft.parent_id = v || null;
-          }}
-        />{/if}
+        >
+        <div class="field">
+          <label for="plan-parent">Parent plan</label><Select
+            id="plan-parent"
+            value={draft.parent_id || ""}
+            disabled={busy || !editable}
+            options={[
+              { value: "", label: "Choose a parent" },
+              ...(draft.parent_id &&
+              !parents.some((p) => p.id === draft?.parent_id)
+                ? [{ value: draft.parent_id, label: "Current parent" }]
+                : []),
+              ...parents.map((p) => ({ value: p.id, label: p.title })),
+            ]}
+            onchange={(v) => {
+              if (draft) draft.parent_id = v || null;
+            }}
+          />
+        </div>{/if}
     </section>
     <aside class="panel plan-summary">
       <h3>Delivery progress</h3>
@@ -506,15 +534,25 @@
           >{/if}{#if manager}<Button
             variant="danger-quiet"
             disabled={busy || dirty}
-            onclick={() => {
+            onclick={async () => {
+              const archived = !!current?.archived;
               if (
-                confirm(
-                  current?.archived
-                    ? "Restore this plan?"
-                    : "Archive this plan? It can be restored; linked tasks and child plans are retained.",
+                await ask(
+                  archived
+                    ? {
+                        title: "Restore this plan?",
+                        description: "It returns to the active plans.",
+                        confirm: "Restore plan",
+                      }
+                    : {
+                        title: "Archive this plan?",
+                        description:
+                          "It can be restored. Linked tasks and child plans are kept.",
+                        confirm: "Archive plan",
+                      },
                 )
               )
-                void save(!current?.archived);
+                void save(!archived);
             }}>{current.archived ? "Restore plan" : "Archive plan"}</Button
           >{/if}{/if}
     </aside>
@@ -544,16 +582,16 @@
           Search is bounded. Refine your query to find another task; only the
           selected Project is eligible.
         </p>
-        {#each matches as task}<div class="plan-row">
+        {#each matches as task}<div class="inset plan-row">
             <span>{task.human_key} · {task.title}</span><Button
               disabled={busy || dirty}
               onclick={() => link(task)}>Assign task</Button
             >
           </div>{/each}{/if}
-      {#each tasks as task}<div class="plan-row">
+      {#each tasks as task}<div class="inset plan-row">
           <a href={`#task/${workspace.id}/${task.project_id}/${task.id}`}
             >{task.human_key} · {task.title}</a
-          ><span>{task.status}</span>{#if editable}<Button
+          ><span class="status-chip">{task.status}</span>{#if editable}<Button
               disabled={busy || dirty}
               onclick={() => link(task, true)}>Remove assignment</Button
             >{/if}
@@ -572,7 +610,7 @@
         class="panel plan-form"
       >
         <h3>{current.kind === "goal" ? "Objectives" : "Key results"}</h3>
-        {#each children as child}<div class="plan-row">
+        {#each children as child}<div class="inset plan-row">
             <span
               >{child.title} · {child.status}{child.kind === "key_result"
                 ? ` · ${child.actual} / ${child.target}`
@@ -595,7 +633,7 @@
       </section>{/if}{/if}
 {:else}
   <form
-    class="plan-toolbar"
+    class="toolbar"
     onsubmit={(e) => {
       e.preventDefault();
       offset = 0;
@@ -603,6 +641,7 @@
     }}
   >
     <Select
+      variant="ghost"
       label="Planning area"
       value={kind}
       options={kinds}
@@ -613,6 +652,7 @@
         void load();
       }}
     /><Select
+      variant="ghost"
       label="Plan archive filter"
       value={String(archived)}
       options={[
@@ -626,27 +666,34 @@
         void load();
       }}
     />
-    <div class="field">
-      <label for="plan-search">Search plans</label><input
-        id="plan-search"
+    <label class="search-field">
+      <Icon name="search" size={16} />
+      <span class="visually-hidden">Search plans</span>
+      <input
+        type="search"
+        placeholder="Search plans"
         bind:value={query}
         maxlength="200"
       />
-    </div>
+    </label>
     <Button type="submit" disabled={loading}>Search</Button>
   </form>
   {#if loading}<Feedback announcement="status">Loading plans…</Feedback>
     <div
-      class="panel plan-skeleton"
+      class="panel skeleton plan-skeleton"
       aria-hidden="true"
     ></div>{:else if !error}{#each items as item}<article
         class="card plan-card"
       >
         <div>
           <h3>{item.title}</h3>
-          <p>
-            {item.status.replaceAll("_", " ")} · {item.start_date ||
-              "No start date"} → {item.due_date || "No deadline"}
+          <p class="plan-meta">
+            <span class="pill"
+              >{statuses.find((s) => s.value === item.status)?.label ??
+                item.status}</span
+            >
+            {item.start_date ? formatDueDate(item.start_date) : "No start date"}
+            → {item.due_date ? formatDueDate(item.due_date) : "No deadline"}
           </p>
           <p>
             {item.kind === "key_result"
@@ -656,26 +703,29 @@
         </div>
         <Button disabled={busy} onclick={() => open(item.id)}>Open plan</Button>
       </article>{:else}<div class="empty">
+        <span class="empty-mark"><Icon name="target" size={22} /></span>
         <h3>No plans found</h3>
         <p>Create a plan or change your search.</p>
         {#if canEdit}<Button onclick={() => create()}>Create plan</Button>{/if}
       </div>{/each}{/if}
-  {#if more || offset}<div class="plan-toolbar">
-      <Button
-        disabled={loading || offset === 0}
-        onclick={() => {
-          offset -= 50;
-          void load();
-        }}>Previous page</Button
-      >
-      <p>Page {offset / 50 + 1}</p>
-      <Button
-        disabled={loading || !more}
-        onclick={() => {
-          offset += 50;
-          void load();
-        }}>Next page</Button
-      >
+  {#if more || offset}<div class="pagination-bar">
+      <span class="page-indicator num">Page {offset / 50 + 1}</span>
+      <div class="pagination-buttons">
+        <Button
+          disabled={loading || offset === 0}
+          onclick={() => {
+            offset -= 50;
+            void load();
+          }}>Previous page</Button
+        >
+        <Button
+          disabled={loading || !more}
+          onclick={() => {
+            offset += 50;
+            void load();
+          }}>Next page</Button
+        >
+      </div>
     </div>{/if}
 {/if}
 {#if success}<Toast message={success} onclear={() => (success = null)} />{/if}
@@ -707,6 +757,8 @@
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
     gap: var(--space-4);
   }
+  .plan-head,
+  .plan-meta,
   .plan-toolbar,
   .plan-row,
   .plan-card {
@@ -714,13 +766,23 @@
     gap: var(--space-3);
     align-items: center;
     flex-wrap: wrap;
-    margin-block: var(--space-4);
+  }
+  .plan-row {
+    padding: var(--space-2) var(--space-3);
   }
   .plan-toolbar {
     align-items: end;
   }
   .plan-card {
     padding: var(--space-4);
+    margin-bottom: var(--space-3);
+  }
+  .plan-card > div {
+    display: grid;
+    gap: var(--space-2);
+  }
+  .plan-card p {
+    font-size: var(--text-small);
   }
   .plan-card > div,
   .plan-row > span:first-child,
@@ -731,7 +793,6 @@
   }
   .plan-skeleton {
     min-height: 10rem;
-    background: var(--surface-sunken);
   }
   @media (max-width: 65rem) {
     .planning-layout {

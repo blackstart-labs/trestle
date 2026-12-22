@@ -364,7 +364,7 @@
   });
 </script>
 
-<div class="timeline-wrapper panel">
+<div class="timeline-wrapper card">
   <!-- Timeline Toolbar -->
   <header class="timeline-toolbar">
     <div class="toolbar-left">
@@ -606,9 +606,6 @@
     display: flex;
     flex-direction: column;
     width: 100%;
-    border-radius: var(--radius-lg);
-    border: var(--border-width) solid var(--border);
-    background: var(--surface-card);
     overflow: hidden;
   }
 

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
+  import { ask, askDiscard, askDiscardTimer } from "../lib/confirm";
   import Button from "../ui/Button.svelte";
   import InputField from "../ui/InputField.svelte";
   import MarkdownEditor from "../ui/MarkdownEditor.svelte";
@@ -252,11 +253,11 @@
       editDescription !== (currentTask.description || ""),
   );
 
-  function requestClose() {
+  async function requestClose() {
     if (savingDetails) return;
     if (
       dirty &&
-      !confirm("Discard your unsaved changes to the title and description?")
+      !(await askDiscard("The title and description have not been saved."))
     ) {
       return;
     }
@@ -388,7 +389,16 @@
   }
 
   async function handleDeleteTimeLog(logId: string) {
-    if (!confirm("Delete this time log entry?")) return;
+    if (
+      !(await ask({
+        title: "Delete this time log entry?",
+        description:
+          "Its hours leave the task total. This action cannot be undone.",
+        confirm: "Delete entry",
+        danger: true,
+      }))
+    )
+      return;
     const csrf = getCsrfToken();
     try {
       const res = await fetch(
@@ -894,7 +904,15 @@
   }
 
   async function handleDeleteComment(commentId: string) {
-    if (!confirm("Permanently delete this comment?")) return;
+    if (
+      !(await ask({
+        title: "Delete this comment?",
+        description: "This action cannot be undone.",
+        confirm: "Delete comment",
+        danger: true,
+      }))
+    )
+      return;
     const csrf = getCsrfToken();
     if (!csrf) return;
 
@@ -1079,11 +1097,11 @@
       : null,
   );
 
-  function navigate(target: Task | null) {
+  async function navigate(target: Task | null) {
     if (!target || !onnavigate || savingDetails) return;
     if (
       dirty &&
-      !confirm("Discard your unsaved changes to the title and description?")
+      !(await askDiscard("The title and description have not been saved."))
     ) {
       return;
     }
@@ -1509,11 +1527,7 @@
                       <Button
                         variant="quiet"
                         onclick={async () => {
-                          if (
-                            confirm(
-                              "Discard this timer? Unlogged time will be lost.",
-                            )
-                          ) {
+                          if (await askDiscardTimer()) {
                             const res = await liveTimer.discard();
                             if (!res.ok)
                               showNotice(
@@ -1564,7 +1578,7 @@
             {#if timeLogs.length > 0}
               <ul class="time-log-list" role="list">
                 {#each timeLogs as log (log.id)}
-                  <li class="time-log-row" in:appear>
+                  <li class="inset time-log-row" in:appear>
                     <div class="time-log-meta">
                       <span class="time-log-user"
                         >{log.user_name || "Member"}</span
@@ -1961,7 +1975,7 @@
             <dt><span id="detail-time-spent-label">Logged time</span></dt>
             <dd>
               <span
-                class="time-spent-chip"
+                class="time-spent-badge"
                 aria-labelledby="detail-time-spent-label"
               >
                 <Icon name="clock" size={13} />
@@ -2983,10 +2997,7 @@
     justify-content: space-between;
     gap: var(--space-3);
     padding: var(--space-2) var(--space-3);
-    border-radius: var(--radius-sm);
-    background: var(--surface-card);
-    border: var(--border-width) solid var(--border);
-    font-size: var(--text-sm);
+    font-size: var(--text-small);
   }
 
   .time-log-meta {
@@ -3047,18 +3058,6 @@
   .time-field-desc {
     flex: 1;
     min-width: 10rem;
-  }
-
-  .time-spent-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-1-5);
-    padding: var(--space-1) var(--space-2);
-    border-radius: var(--radius-xs);
-    background: var(--surface-muted);
-    color: var(--text);
-    font-weight: 500;
-    font-size: var(--text-xs);
   }
 
   @media (max-width: 52rem) {

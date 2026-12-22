@@ -47,13 +47,18 @@ export function relativeTime(iso: string, now = Date.now()): string {
   return rtf.format(0, "minute");
 }
 
-/** Short calendar date for a YYYY-MM-DD due date, without timezone drift. */
+/**
+ * Short calendar date for a YYYY-MM-DD due date, without timezone drift.
+ * The year appears only when it is not this one, as in the DatePicker.
+ */
 export function formatDueDate(value: string): string {
   const date = parseCalendarDate(value);
   if (!date) return value;
   return date.toLocaleDateString(undefined, {
     month: "short",
     day: "numeric",
+    year:
+      date.getFullYear() === new Date().getFullYear() ? undefined : "numeric",
   });
 }
 

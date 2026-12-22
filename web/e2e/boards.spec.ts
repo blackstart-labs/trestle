@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Download } from "@playwright/test";
+import { answer } from "./answer";
 import AxeBuilder from "@axe-core/playwright";
 import type { Board, Scene } from "../src/boards/scene";
 
@@ -276,18 +277,18 @@ test("whiteboards support pointer and precision drawing, guarded navigation and 
   await page.mouse.up();
   await expect(canvas.locator("polyline")).toHaveCount(2);
   await whiteboardMenu(page);
-  page.once("dialog", (d) => d.dismiss());
   await page
     .getByRole("button", { name: "Back to boards", exact: true })
     .click();
+  await answer(page, false);
   await expect(
     page.getByRole("region", { name: "Whiteboard editor", exact: true }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Open menu", exact: true }).click();
   await page.keyboard.press("Control+k");
   await page.getByRole("combobox").fill("All projects");
-  page.once("dialog", (d) => d.dismiss());
   await page.getByRole("combobox").press("Enter");
+  await answer(page, false);
   await expect(
     page.getByRole("region", { name: "Whiteboard editor", exact: true }),
   ).toBeVisible();
@@ -308,10 +309,10 @@ test("whiteboards support pointer and precision drawing, guarded navigation and 
     "My draft",
   );
   await page.getByRole("button", { name: "Open menu", exact: true }).click();
-  page.once("dialog", (d) => d.accept());
   await page
     .getByRole("button", { name: "Reload saved board", exact: true })
     .click();
+  await answer(page, true);
   await whiteboardMenu(page);
   await expect(page.getByLabel("Board title", { exact: true })).toHaveValue(
     "Untitled whiteboard",
@@ -338,16 +339,16 @@ test("whiteboard managers can archive and restore without losing drawings", asyn
     page.getByText("All changes saved", { exact: true }),
   ).toBeVisible();
   await whiteboardMenu(page);
-  page.once("dialog", (d) => d.accept());
   await page
     .getByRole("button", { name: "Archive whiteboard", exact: true })
     .click();
+  await answer(page, true);
   await whiteboardMenu(page);
   await expect(page.getByLabel("Board title", { exact: true })).toBeDisabled();
-  page.once("dialog", (d) => d.accept());
   await page
     .getByRole("button", { name: "Restore whiteboard", exact: true })
     .click();
+  await answer(page, true);
   await whiteboardMenu(page);
   await expect(page.getByLabel("Board title", { exact: true })).toBeEnabled();
   expect(api.writes.map((write) => write.archived)).toEqual([

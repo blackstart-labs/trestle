@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { answer } from "./answer";
 import AxeBuilder from "@axe-core/playwright";
 
 const description =
@@ -261,8 +262,8 @@ test.describe("touch task creation", () => {
           animations: "disabled",
         });
         expect(api.writes).toHaveLength(0);
-        page.once("dialog", (prompt) => prompt.dismiss());
         await dialog.getByRole("button", { name: "Close dialog" }).tap();
+        await answer(page, false);
         await expect(dialog).toBeVisible();
         await dialog.getByRole("button", { name: "Write", exact: true }).tap();
         await expect(

@@ -29,7 +29,9 @@
     checkingAuth?: boolean;
     initialProjectId?: string;
     section?: string;
-    onselectsection?: (section: string) => boolean | void;
+    onselectsection?: (
+      section: string,
+    ) => boolean | void | Promise<boolean | void>;
     onselectworkspace?: (ws: Workspace) => void;
     onworkspaceupdated?: (ws: Workspace) => void;
     onuserupdated?: (u: User) => void;
@@ -56,9 +58,9 @@
     heading?.focus();
   }
 
-  function handleTabClick(e: MouseEvent, targetSection: string) {
+  async function handleTabClick(e: MouseEvent, targetSection: string) {
     e.preventDefault();
-    if (onselectsection?.(targetSection) === false) return;
+    if ((await onselectsection?.(targetSection)) === false) return;
     try {
       history.replaceState(null, "", "#" + targetSection);
     } catch {}

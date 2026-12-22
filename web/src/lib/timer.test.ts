@@ -1,5 +1,8 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
+import { ask } from "./confirm";
 import { formatDuration, LiveTimer } from "./timer.svelte";
+
+vi.mock("./confirm", () => ({ ask: vi.fn() }));
 
 const serverTimer = {
   id: "timer-1",
@@ -137,7 +140,7 @@ describe("LiveTimer", () => {
         json({ timer: { ...serverTimer, id: "timer-2" } }, 201),
       );
     vi.stubGlobal("fetch", fetchMock);
-    vi.stubGlobal("confirm", vi.fn().mockReturnValue(true));
+    vi.mocked(ask).mockResolvedValue(true);
     const timer = new LiveTimer();
 
     const res = await timer.start({
@@ -163,7 +166,7 @@ describe("LiveTimer", () => {
         json({ error: { code: "timer_active" }, timer: serverTimer }, 409),
       );
     vi.stubGlobal("fetch", fetchMock);
-    vi.stubGlobal("confirm", vi.fn().mockReturnValue(false));
+    vi.mocked(ask).mockResolvedValue(false);
     const timer = new LiveTimer();
 
     const res = await timer.start({

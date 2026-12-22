@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { answer } from "../e2e/answer";
 import AxeBuilder from "@axe-core/playwright";
 
 test("real documents: hierarchy, backlinks, conflicts, revisions, archive and export", async ({
@@ -70,25 +71,25 @@ test("real documents: hierarchy, backlinks, conflicts, revisions, archive and ex
   await expect(page.getByLabel("Title", { exact: true })).toHaveValue(
     "Local draft",
   );
-  page.once("dialog", (d) => d.dismiss());
   await page.getByRole("link", { name: "Projects", exact: true }).click();
+  await answer(page, false);
   await expect(page.getByLabel("Title", { exact: true })).toHaveValue(
     "Local draft",
   );
-  page.once("dialog", (d) => d.accept());
   await page
     .getByRole("button", { name: "Reload saved page", exact: true })
     .click();
+  await answer(page, true);
   await expect(page.getByLabel("Title", { exact: true })).toHaveValue(
     "Remote edit",
   );
   await page
     .getByRole("button", { name: "Revision history", exact: true })
     .click();
-  page.once("dialog", (d) => d.accept());
   await page
     .getByRole("button", { name: "Load revision 1", exact: true })
     .click();
+  await answer(page, true);
   await expect(page.getByLabel("Title", { exact: true })).toHaveValue(title);
   await page
     .getByRole("button", { name: "Save document", exact: true })

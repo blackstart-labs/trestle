@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
+  import { askDiscard, askDiscardTimer } from "./lib/confirm";
+  import { mayLeave } from "./lib/leave";
   import Overview from "./Overview.svelte";
   import Settings from "./Settings.svelte";
   import { withViewTransition } from "./lib/motion";
@@ -163,13 +165,7 @@
   let signOutError = $state("");
 
   async function signOut() {
-    if (signingOut || !canLeaveDomains()) return;
-    if (
-      !window.dispatchEvent(
-        new Event("trestle:before-navigate", { cancelable: true }),
-      )
-    )
-      return;
+    if (signingOut || !(await canLeaveDomains()) || !(await mayLeave())) return;
     const csrfToken = getCookie("trestle-csrf");
     signingOut = true;
     signOutError = "";
@@ -195,22 +191,16 @@
 
   // Every change of view runs through one place, so the old page can
   // cross-fade into the new one while the shell stays still.
-  function canLeaveDomains() {
+  async function canLeaveDomains() {
     if (!domainDirty) return true;
-    if (!confirm("Leave Domains? Your unsaved changes will be lost."))
+    if (!(await askDiscard("Your changes to the public URL will be lost.")))
       return false;
     domainDirty = false;
     return true;
   }
 
-  function go(update: () => void) {
-    if (!canLeaveDomains()) return false;
-    if (
-      !window.dispatchEvent(
-        new Event("trestle:before-navigate", { cancelable: true }),
-      )
-    )
-      return false;
+  async function go(update: () => void) {
+    if (!(await canLeaveDomains()) || !(await mayLeave())) return false;
     taskRouteVersion++;
     openingTask = false;
     routeError = "";
@@ -752,20 +742,21 @@
     }
 
     let acceptedHash = window.location.hash;
-    const handleHash = () => {
-      const hash = window.location.hash.replace(/^#/, "");
+    const handleHash = async () => {
+      const target = window.location.hash;
+      const hash = target.replace(/^#/, "");
       if (
         hash === "domains" &&
         activeTab === "settings" &&
         settingsSection === "domains"
       )
         return;
-      if (!go(() => route(hash)))
-        history.replaceState(null, "", acceptedHash || "#workspaces");
-      else acceptedHash = window.location.hash;
+      if (await go(() => route(hash))) acceptedHash = target;
+      else history.replaceState(null, "", acceptedHash || "#workspaces");
     };
 
-    handleHash();
+    // Nothing is open yet, so there is nothing to guard.
+    route(acceptedHash.replace(/^#/, ""));
     window.addEventListener("hashchange", handleHash);
     return () => window.removeEventListener("hashchange", handleHash);
   });
@@ -1077,8 +1068,7 @@
               class="btn-quiet btn-icon live-timer-discard"
               disabled={liveTimer.saving}
               onclick={async () => {
-                if (!confirm("Discard this timer? Unlogged time will be lost."))
-                  return;
+                if (!(await askDiscardTimer())) return;
                 const result = await liveTimer.discard();
                 if (!result.ok)
                   timerError =
@@ -1262,8 +1252,9 @@
           signedIn={!!user}
           {checkingAuth}
           initialProjectId={selectedProject?.id || ""}
-          onselectsection={(sec) => {
-            if (sec !== settingsSection && !canLeaveDomains()) return false;
+          onselectsection={async (sec) => {
+            if (sec !== settingsSection && !(await canLeaveDomains()))
+              return false;
             settingsSection = sec;
           }}
           ondomainedit={(dirty) => (domainDirty = dirty)}
