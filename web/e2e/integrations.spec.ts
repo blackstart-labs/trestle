@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { answer } from "./answer";
 import AxeBuilder from "@axe-core/playwright";
 
 const projects = [
@@ -162,11 +163,11 @@ test("project connections save, test, preserve errors, and disconnect with confi
     path: testInfo.outputPath("save-error.png"),
     animations: "disabled",
   });
-  page.once("dialog", (dialog) => dialog.dismiss());
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await answer(page, false);
   await expect(page.getByRole("dialog")).toBeVisible();
-  page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await answer(page, true);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByRole("button", { name: "Project", exact: true }).click();
   await page.getByRole("option", { name: "Client Portal (PORTAL)" }).click();

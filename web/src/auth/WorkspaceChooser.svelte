@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { askDiscard } from "../lib/confirm";
   import Button from "../ui/Button.svelte";
   import Feedback from "../ui/Feedback.svelte";
   import Icon from "../ui/Icon.svelte";
@@ -51,9 +52,13 @@
   let saving = $state(false);
   let createError = $state("");
 
-  function closeCreate() {
+  async function closeCreate() {
     if (saving) return;
-    if ((name || slug) && !confirm("Discard this unsaved workspace?")) return;
+    if (
+      (name || slug) &&
+      !(await askDiscard("This workspace has not been created yet."))
+    )
+      return;
     showCreate = false;
   }
 

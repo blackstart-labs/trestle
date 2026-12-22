@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { onMount } from "svelte";
   import Feedback from "../ui/Feedback.svelte";
+  import Button from "../ui/Button.svelte";
   import Icon from "../ui/Icon.svelte";
+  import Modal from "../ui/Modal.svelte";
   import Select from "../ui/Select.svelte";
-  import { dialogIn, dialogOut, fadeIn, sheet } from "../lib/motion";
+  import { sheet } from "../lib/motion";
   import { flip } from "svelte/animate";
 
   export interface TaskStatus {
@@ -31,8 +32,6 @@
     onclose: () => void;
     onstatusesupdated?: (statuses: TaskStatus[]) => void;
   } = $props();
-
-  let dialogElement = $state<HTMLElement | null>(null);
 
   let localStatuses = $state<TaskStatus[]>([]);
   let loading = $state(false);
@@ -383,407 +382,308 @@
     const found = categoryOptions.find((c) => c.value === cat);
     return found ? found.label : cat;
   }
-
-  onMount(() => {
-    const opener = document.activeElement as HTMLElement | null;
-    dialogElement?.focus();
-    return () => {
-      if (opener && document.contains(opener)) opener.focus();
-    };
-  });
 </script>
 
-<div
-  class="scrim"
-  role="presentation"
-  in:fadeIn|global={{ duration: 200 }}
-  out:fadeIn|global={{ duration: 160 }}
-  onclick={(e) => {
-    if (e.target === e.currentTarget) onclose();
-  }}
+<Modal
+  wide
+  title="Workflow statuses & transitions"
+  description={`Configure custom project statuses while preserving canonical category completion semantics for ${project.name}.`}
+  closeLabel="Close status manager"
+  {onclose}
 >
-  <div
-    class="dialog dialog-wide status-dialog"
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="status-manager-title"
-    tabindex="-1"
-    bind:this={dialogElement}
-    in:dialogIn|global
-    out:dialogOut|global
-    onkeydown={(e) => {
-      if (e.key === "Escape" && !statusToDelete) {
-        e.stopPropagation();
-        onclose();
-      }
-    }}
-  >
-    <div class="dialog-head">
-      <div>
-        <h2 id="status-manager-title">Workflow statuses & transitions</h2>
-        <p>
-          Configure custom project statuses while preserving canonical category
-          completion semantics for {project.name}.
-        </p>
-      </div>
-      <button
-        type="button"
-        class="btn-quiet btn-icon"
-        onclick={onclose}
-        aria-label="Close status manager"
-      >
-        <Icon name="close" size={18} />
-      </button>
-    </div>
+  {#if error}
+    <Feedback tone="danger">{error}</Feedback>
+  {/if}
 
-    <div class="dialog-body">
-      {#if error}
-        <Feedback tone="danger">{error}</Feedback>
-      {/if}
+  {#if success}
+    <Feedback tone="success">{success}</Feedback>
+  {/if}
 
-      {#if success}
-        <Feedback tone="success">{success}</Feedback>
-      {/if}
+  {#if reordering}
+    <Feedback announcement="status">Saving status order…</Feedback>
+  {/if}
 
-      {#if reordering}
-        <Feedback announcement="status">Saving status order…</Feedback>
-      {/if}
-
-      <div class="section-toolbar">
-        <span class="count-label num"
-          >{localStatuses.length}
-          {localStatuses.length === 1 ? "status" : "statuses"} configured</span
-        >
-        {#if canManage && !showCreateForm}
-          <button
-            type="button"
-            disabled={reordering}
-            onclick={() => {
-              showCreateForm = true;
-              error = null;
-              success = null;
-            }}
-          >
-            <Icon name="plus" size={16} />
-            Add custom status
-          </button>
-        {/if}
-      </div>
-
-      {#if showCreateForm}
-        <form
-          class="create-card"
-          onsubmit={handleCreateStatus}
-          aria-label="Add custom status form"
-        >
-          <div class="create-head">
-            <span class="create-title">New project status</span>
-            <button
-              type="button"
-              class="btn-quiet btn-icon"
-              onclick={() => {
-                showCreateForm = false;
-                createError = null;
-              }}
-              aria-label="Cancel adding status"
-            >
-              <Icon name="close" size={16} />
-            </button>
-          </div>
-
-          {#if createError}
-            <Feedback tone="danger">{createError}</Feedback>
-          {/if}
-
-          <div class="form-row">
-            <div class="field">
-              <label for="new-status-name">Status name</label>
-              <input
-                id="new-status-name"
-                type="text"
-                bind:value={newName}
-                placeholder="e.g. In Review, QA, Blocked"
-                maxlength="50"
-                required
-              />
-            </div>
-
-            <div class="field">
-              <label for="new-status-category">Canonical category</label>
-              <Select
-                id="new-status-category"
-                value={newCategory}
-                options={categoryOptions.map((o) => ({
-                  value: o.value,
-                  label: o.label,
-                  description: o.description,
-                  color: `var(--cat-${o.value})`,
-                }))}
-                onchange={(v) => (newCategory = v as TaskStatus["category"])}
-              />
-              <p class="note">
-                {categoryOptions.find((c) => c.value === newCategory)
-                  ?.description}
-              </p>
-            </div>
-          </div>
-
-          <div class="field">
-            <span class="field-label">Status color</span>
-            <div class="preset-palette">
-              {#each presetColors as p}
-                <button
-                  type="button"
-                  class="color-chip"
-                  class:selected={newColor === p.value}
-                  style:--chip-color={p.value}
-                  onclick={() => (newColor = p.value)}
-                  title={p.label}
-                  aria-label={p.label}
-                  aria-pressed={newColor === p.value}
-                ></button>
-              {/each}
-              <label class="custom-color">
-                <input
-                  type="color"
-                  bind:value={newColor}
-                  aria-label="Choose custom status color"
-                />
-                <span class="hex-text">{newColor}</span>
-              </label>
-            </div>
-          </div>
-
-          <div class="dialog-actions">
-            <button
-              type="button"
-              class="btn-quiet"
-              onclick={() => {
-                showCreateForm = false;
-                createError = null;
-              }}
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              class="btn-primary"
-              disabled={creating || reordering}
-            >
-              {creating ? "Saving…" : "Save status"}
-            </button>
-          </div>
-        </form>
-      {/if}
-
-      <div class="status-list" role="list">
-        {#each localStatuses as st, idx (st.id)}
-          <div
-            class="status-row"
-            class:is-editing={editingStatusId === st.id}
-            role="listitem"
-            animate:flip={{ duration: 320, easing: sheet }}
-          >
-            {#if editingStatusId === st.id}
-              <div class="inline-edit">
-                <input
-                  type="text"
-                  bind:value={editName}
-                  maxlength="50"
-                  aria-label="Edit status name"
-                />
-                <label class="custom-color">
-                  <input
-                    type="color"
-                    bind:value={editColor}
-                    aria-label="Edit status color"
-                  />
-                  <span class="hex-text">{editColor}</span>
-                </label>
-                <div class="edit-actions">
-                  <button type="button" class="btn-quiet" onclick={cancelEdit}>
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    class="btn-primary"
-                    disabled={savingEdit || reordering}
-                    onclick={() => handleSaveEdit(st.id)}
-                  >
-                    {savingEdit ? "Saving…" : "Save"}
-                  </button>
-                </div>
-              </div>
-            {:else}
-              <div class="row-lead">
-                <span
-                  class="swatch"
-                  style:--chip-color={st.color}
-                  aria-hidden="true"
-                ></span>
-                <span class="status-name">{st.name}</span>
-                <span
-                  class="pill category-pill"
-                  style:--cat-color="var(--cat-{st.category})"
-                >
-                  <span class="dot" aria-hidden="true"></span>
-                  {getCategoryLabel(st.category)}
-                </span>
-              </div>
-
-              {#if canManage}
-                <div class="row-controls">
-                  <div class="reorder" role="group" aria-label="Reorder">
-                    <button
-                      type="button"
-                      class="btn-quiet btn-icon"
-                      disabled={reordering ||
-                        loading ||
-                        creating ||
-                        savingEdit ||
-                        deleting ||
-                        idx === 0}
-                      onclick={() => handleMove(idx, "up")}
-                      aria-label="Move {st.name} up"
-                    >
-                      <Icon name="arrow-up" size={16} />
-                    </button>
-                    <button
-                      type="button"
-                      class="btn-quiet btn-icon"
-                      disabled={reordering ||
-                        loading ||
-                        creating ||
-                        savingEdit ||
-                        deleting ||
-                        idx === localStatuses.length - 1}
-                      onclick={() => handleMove(idx, "down")}
-                      aria-label="Move {st.name} down"
-                    >
-                      <Icon name="arrow-down" size={16} />
-                    </button>
-                  </div>
-                  <button
-                    type="button"
-                    class="btn-quiet btn-icon"
-                    disabled={reordering}
-                    onclick={() => startEdit(st)}
-                    aria-label="Edit {st.name}"
-                  >
-                    <Icon name="pencil" size={16} />
-                  </button>
-                  <button
-                    type="button"
-                    class="btn-quiet btn-icon delete-btn"
-                    disabled={reordering || localStatuses.length <= 1}
-                    onclick={() => promptDelete(st)}
-                    aria-label="Delete {st.name}"
-                  >
-                    <Icon name="trash" size={16} />
-                  </button>
-                </div>
-              {/if}
-            {/if}
-          </div>
-        {/each}
-      </div>
-
-      <div class="dialog-actions">
-        <button type="button" onclick={onclose}>Done</button>
-      </div>
-    </div>
-  </div>
-</div>
-
-{#if statusToDelete}
-  <div
-    class="scrim confirm-scrim"
-    role="presentation"
-    onclick={(e) => {
-      if (e.target === e.currentTarget) cancelDelete();
-    }}
-  >
-    <div
-      class="dialog confirm-dialog"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="delete-dialog-title"
-      tabindex="-1"
-      onkeydown={(e) => {
-        if (e.key === "Escape") {
-          e.stopPropagation();
-          cancelDelete();
-        }
-      }}
+  <div class="section-toolbar">
+    <span class="count-label num"
+      >{localStatuses.length}
+      {localStatuses.length === 1 ? "status" : "statuses"} configured</span
     >
-      <div class="dialog-head">
-        <div class="confirm-head">
-          <span class="warning-badge" aria-hidden="true">
-            <Icon name="alert-triangle" size={20} />
-          </span>
-          <div>
-            <h3 id="delete-dialog-title">
-              Delete "{statusToDelete.name}" status
-            </h3>
-            <p>
-              Tasks currently assigned to this status must be safely remapped so
-              they are never left in an orphaned state.
-            </p>
-          </div>
-        </div>
+    {#if canManage && !showCreateForm}
+      <Button
+        disabled={reordering}
+        onclick={() => {
+          showCreateForm = true;
+          error = null;
+          success = null;
+        }}
+      >
+        <Icon name="plus" size={16} />
+        Add custom status
+      </Button>
+    {/if}
+  </div>
+
+  {#if showCreateForm}
+    <form
+      class="inset create-card"
+      onsubmit={handleCreateStatus}
+      aria-label="Add custom status form"
+    >
+      <div class="create-head">
+        <span class="create-title">New project status</span>
+        <button
+          type="button"
+          class="btn-quiet btn-icon"
+          onclick={() => {
+            showCreateForm = false;
+            createError = null;
+          }}
+          aria-label="Cancel adding status"
+        >
+          <Icon name="close" size={16} />
+        </button>
       </div>
 
-      <div class="dialog-body">
-        {#if deleteError}
-          <Feedback tone="danger">{deleteError}</Feedback>
-        {/if}
+      {#if createError}
+        <Feedback tone="danger">{createError}</Feedback>
+      {/if}
 
+      <div class="form-row">
         <div class="field">
-          <label for="remap-target-select">Reassign active tasks to:</label>
-          <Select
-            id="remap-target-select"
-            value={remapTargetId}
-            options={localStatuses
-              .filter((s) => s.id !== statusToDelete?.id)
-              .map((t) => ({
-                value: t.id,
-                label: t.name,
-                hint: getCategoryLabel(t.category),
-                color: t.color,
-              }))}
-            onchange={(v) => (remapTargetId = v)}
+          <label for="new-status-name">Status name</label>
+          <input
+            id="new-status-name"
+            type="text"
+            bind:value={newName}
+            placeholder="e.g. In Review, QA, Blocked"
+            maxlength="50"
+            required
           />
         </div>
 
-        <div class="dialog-actions">
-          <button
-            type="button"
-            class="btn-quiet"
-            disabled={deleting}
-            onclick={cancelDelete}
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            class="btn-danger"
-            disabled={deleting}
-            onclick={handleConfirmDelete}
-          >
-            {deleting ? "Reassigning…" : "Reassign & Delete"}
-          </button>
+        <div class="field">
+          <label for="new-status-category">Canonical category</label>
+          <Select
+            id="new-status-category"
+            value={newCategory}
+            options={categoryOptions.map((o) => ({
+              value: o.value,
+              label: o.label,
+              description: o.description,
+              color: `var(--cat-${o.value})`,
+            }))}
+            onchange={(v) => (newCategory = v as TaskStatus["category"])}
+          />
+          <p class="note">
+            {categoryOptions.find((c) => c.value === newCategory)?.description}
+          </p>
         </div>
       </div>
-    </div>
+
+      <div class="field">
+        <span class="field-label">Status color</span>
+        <div class="preset-palette">
+          {#each presetColors as p}
+            <button
+              type="button"
+              class="color-chip"
+              style:--chip-color={p.value}
+              onclick={() => (newColor = p.value)}
+              title={p.label}
+              aria-label={p.label}
+              aria-pressed={newColor === p.value}
+            ></button>
+          {/each}
+          <label class="custom-color">
+            <input
+              type="color"
+              bind:value={newColor}
+              aria-label="Choose custom status color"
+            />
+            <span class="hex-text">{newColor}</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="dialog-actions">
+        <Button
+          variant="quiet"
+          onclick={() => {
+            showCreateForm = false;
+            createError = null;
+          }}
+        >
+          Cancel
+        </Button>
+        <Button
+          type="submit"
+          variant="primary"
+          disabled={creating || reordering}
+        >
+          {creating ? "Saving…" : "Save status"}
+        </Button>
+      </div>
+    </form>
+  {/if}
+
+  <div class="status-list" role="list">
+    {#each localStatuses as st, idx (st.id)}
+      <div
+        class="inset status-row"
+        class:is-editing={editingStatusId === st.id}
+        role="listitem"
+        animate:flip={{ duration: 320, easing: sheet }}
+      >
+        {#if editingStatusId === st.id}
+          <div class="inline-edit">
+            <input
+              type="text"
+              bind:value={editName}
+              maxlength="50"
+              aria-label="Edit status name"
+            />
+            <label class="custom-color">
+              <input
+                type="color"
+                bind:value={editColor}
+                aria-label="Edit status color"
+              />
+              <span class="hex-text">{editColor}</span>
+            </label>
+            <div class="edit-actions">
+              <Button variant="quiet" onclick={cancelEdit}>Cancel</Button>
+              <Button
+                variant="primary"
+                disabled={savingEdit || reordering}
+                onclick={() => handleSaveEdit(st.id)}
+              >
+                {savingEdit ? "Saving…" : "Save"}
+              </Button>
+            </div>
+          </div>
+        {:else}
+          <div class="row-lead">
+            <span
+              class="swatch"
+              style:--chip-color={st.color}
+              aria-hidden="true"
+            ></span>
+            <span class="status-name">{st.name}</span>
+            <span
+              class="pill category-pill"
+              style:--cat-color="var(--cat-{st.category})"
+            >
+              <span class="dot" aria-hidden="true"></span>
+              {getCategoryLabel(st.category)}
+            </span>
+          </div>
+
+          {#if canManage}
+            <div class="row-controls">
+              <div class="reorder" role="group" aria-label="Reorder">
+                <button
+                  type="button"
+                  class="btn-quiet btn-icon"
+                  disabled={reordering ||
+                    loading ||
+                    creating ||
+                    savingEdit ||
+                    deleting ||
+                    idx === 0}
+                  onclick={() => handleMove(idx, "up")}
+                  aria-label="Move {st.name} up"
+                >
+                  <Icon name="arrow-up" size={16} />
+                </button>
+                <button
+                  type="button"
+                  class="btn-quiet btn-icon"
+                  disabled={reordering ||
+                    loading ||
+                    creating ||
+                    savingEdit ||
+                    deleting ||
+                    idx === localStatuses.length - 1}
+                  onclick={() => handleMove(idx, "down")}
+                  aria-label="Move {st.name} down"
+                >
+                  <Icon name="arrow-down" size={16} />
+                </button>
+              </div>
+              <button
+                type="button"
+                class="btn-quiet btn-icon"
+                disabled={reordering}
+                onclick={() => startEdit(st)}
+                aria-label="Edit {st.name}"
+              >
+                <Icon name="pencil" size={16} />
+              </button>
+              <button
+                type="button"
+                class="btn-quiet btn-icon delete-btn"
+                disabled={reordering || localStatuses.length <= 1}
+                onclick={() => promptDelete(st)}
+                aria-label="Delete {st.name}"
+              >
+                <Icon name="trash" size={16} />
+              </button>
+            </div>
+          {/if}
+        {/if}
+      </div>
+    {/each}
   </div>
+
+  <div class="dialog-actions">
+    <Button onclick={onclose}>Done</Button>
+  </div>
+</Modal>
+
+{#if statusToDelete}
+  <Modal
+    tone="danger"
+    title={`Delete "${statusToDelete.name}" status`}
+    description="Tasks currently assigned to this status must be safely remapped so they are never left in an orphaned state."
+    onclose={cancelDelete}
+  >
+    {#if deleteError}
+      <Feedback tone="danger">{deleteError}</Feedback>
+    {/if}
+
+    <div class="field">
+      <label for="remap-target-select">Reassign active tasks to:</label>
+      <Select
+        id="remap-target-select"
+        value={remapTargetId}
+        options={localStatuses
+          .filter((s) => s.id !== statusToDelete?.id)
+          .map((t) => ({
+            value: t.id,
+            label: t.name,
+            hint: getCategoryLabel(t.category),
+            color: t.color,
+          }))}
+        onchange={(v) => (remapTargetId = v)}
+      />
+    </div>
+
+    <div class="dialog-actions">
+      <Button variant="quiet" disabled={deleting} onclick={cancelDelete}>
+        Cancel
+      </Button>
+      <Button
+        variant="danger"
+        disabled={deleting}
+        onclick={handleConfirmDelete}
+      >
+        {deleting ? "Reassigning…" : "Reassign & delete"}
+      </Button>
+    </div>
+  </Modal>
 {/if}
 
 <style>
-  .status-dialog:focus,
-  .confirm-dialog:focus {
-    outline: none;
-  }
-
   .section-toolbar {
     display: flex;
     align-items: center;
@@ -799,14 +699,9 @@
   }
 
   .create-card {
-    background:
-      var(--inset-fill) padding-box,
-      var(--inset-edge) border-box;
-    border: var(--border-width) solid transparent;
     display: grid;
     gap: var(--space-4);
     padding: var(--space-4);
-    border-radius: var(--radius-lg);
   }
 
   .create-head {
@@ -820,66 +715,9 @@
     color: var(--text);
   }
 
-  .preset-palette {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2);
-  }
-
-  .color-chip {
-    width: 2.25rem;
-    min-height: 2.25rem;
-    padding: 0;
-    border-radius: 50%;
-    border: 3px solid var(--surface-sunken);
-    background: var(--chip-color);
-    box-shadow: 0 0 0 1px var(--line-strong);
-  }
-
-  .color-chip:hover:not(:disabled) {
-    background: var(--chip-color);
-    border-color: var(--surface-sunken);
-  }
-
-  .color-chip.selected {
-    box-shadow: 0 0 0 2px var(--text);
-  }
-
-  .custom-color {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2);
-    min-height: var(--control-height);
-    padding: 0 var(--space-3) 0 var(--space-1);
-    border-radius: var(--radius-full);
-    border: var(--border-width) solid var(--line-strong);
-    background: var(--surface-raised);
-    cursor: pointer;
-  }
-
-  .custom-color input {
-    width: 2rem;
-    height: 2rem;
-    padding: 0;
-    border: 0;
-    border-radius: 50%;
-    background: none;
-    cursor: pointer;
-  }
-
-  .hex-text {
-    font-size: var(--text-xs);
-    font-variant-numeric: tabular-nums;
-    color: var(--text-muted);
-    text-transform: uppercase;
-  }
-
   .status-list {
     display: grid;
-    border: var(--border-width) solid var(--line);
-    border-radius: var(--radius-lg);
-    overflow: hidden;
+    gap: var(--space-2);
   }
 
   .status-row {
@@ -889,17 +727,10 @@
     gap: var(--space-3);
     min-height: 3.5rem;
     padding: var(--space-1) var(--space-2) var(--space-1) var(--space-4);
-    border-bottom: var(--border-width) solid var(--line);
-    background: var(--surface-raised);
     flex-wrap: wrap;
   }
 
-  .status-row:last-child {
-    border-bottom: 0;
-  }
-
   .status-row.is-editing {
-    background: var(--surface-sunken);
     padding: var(--space-3) var(--space-4);
   }
 
@@ -967,29 +798,5 @@
     display: flex;
     gap: var(--space-2);
     margin-left: auto;
-  }
-
-  .confirm-scrim {
-    z-index: calc(var(--layer-overlay) + 10);
-  }
-
-  .confirm-head {
-    display: flex;
-    gap: var(--space-4);
-  }
-
-  .confirm-head h3 {
-    font-size: 1.125rem;
-  }
-
-  .warning-badge {
-    display: grid;
-    place-items: center;
-    width: 2.75rem;
-    height: 2.75rem;
-    border-radius: var(--radius);
-    background: var(--danger-soft);
-    color: var(--danger);
-    flex-shrink: 0;
   }
 </style>

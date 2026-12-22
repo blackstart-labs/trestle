@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { answer } from "./answer";
 import AxeBuilder from "@axe-core/playwright";
 
 async function setup(page: Page, role = "owner") {
@@ -180,8 +181,8 @@ test("project edit errors retain the draft, dirty close is guarded, and retry su
     exact: true,
   });
   await dialog.getByLabel("Slug", { exact: true }).fill("platform");
-  page.once("dialog", (prompt) => prompt.dismiss());
   await page.keyboard.press("Escape");
+  await answer(page, false);
   await expect(dialog).toBeVisible();
   api.fail(true);
   await dialog.getByRole("button", { name: "Save project" }).click();
@@ -295,8 +296,8 @@ test("project archives have a reversible, discoverable recovery workflow", async
   page,
 }) => {
   await setup(page);
-  page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Archive project Core" }).click();
+  await answer(page, true);
   await expect(
     page.getByRole("heading", { name: "No projects yet" }),
   ).toBeVisible();

@@ -13,11 +13,16 @@ them through real application interactions, not private internals.
 | `MultiPicker` | A searchable checklist popover for assignees and labels. Each toggle applies immediately, and `oncreate` adds inline creation. `disabled` prevents opening while saving. |
 | `Feedback` | Escaped text with neutral, success, warning or danger tone, always in words; the caller chooses status, alert or polite live text |
 | `Modal` | `role=dialog`, labelled title, optional description, focus moves to the first field, Tab stays inside, Escape and scrim close it, focus returns to the opener. Bottom sheet below 40rem. |
+| `ConfirmDialog` | The only confirmation, opened with `ask()` or `askDiscard()` from `lib/confirm.ts` and never rendered directly. Built on `Modal`; the button names the action and `danger` marks a permanent loss. Cancel, Escape, the scrim and a route change all mean no. One question shows at a time, and focus returns to the opener. |
 | `CommandPalette` | Combobox and listbox with `aria-activedescendant`. Arrow keys, Home/End, Enter and Escape; opened with Ctrl/⌘ K, `/` or the search button. Offers only real destinations, the workspace's projects and preferences. |
 | `Toast` | A transient success confirmation (polite live region) that floats bottom-right and leaves after 4.5s. Hover or focus pauses it, and it can be dismissed. Errors never use it: they stay inline until resolved. |
 | `Icon` | One outline family (24px grid, 1.75 stroke), always `aria-hidden`; meaning comes from the adjacent label |
-| `Avatar` | Person or workspace avatar in sizes `sm`, `md` and `lg`. Renders custom image when `avatarUrl` is present, falling back gracefully to initials with deterministic `identityHue` if missing or failing to load. Always `aria-hidden` when decorative beside text. |
+| `Avatar` | Person or workspace avatar in sizes `sm`, `md`, `lg` and `xl` (settings). Add `avatar-square` for a workspace. Renders custom image when `avatarUrl` is present, falling back gracefully to initials with deterministic `identityHue` if missing or failing to load. Always `aria-hidden` when decorative beside text. |
 | `BrandMark`, `TrestleArt` | The trestle mark, and the overview linework (decorative, `aria-hidden`) |
+
+Shared classes in `app.css`: `.toolbar`, `.search-field`, `.pagination-bar`,
+`.skeleton`, `.preset-palette` with `.color-chip` and `.custom-color`, and
+`.milestone-card`. A `.btn-quiet` with `aria-pressed="true"` shows as switched on.
 
 ## Shell
 
@@ -106,8 +111,8 @@ Preview links open in a new tab with opener/referrer isolation, preserving draft
 Toast and the existing panel tokens. Navigation and the command palette expose
 Documents. The editor/property columns stack below 65rem; actions wrap. Explicit
 saves show unsaved state, preserve failed drafts, and use version preconditions.
-The shell dispatches a cancelable `trestle:before-navigate` event before changing
-views or signing out; boards and documents veto navigation while saving or when
-the user declines to discard a draft. See [Documents](../documents.md).
+The shell awaits `mayLeave()` (`lib/leave.ts`) before changing views or signing
+out; boards, documents and planning register a `guardLeave()` that vetoes
+navigation while saving or when the user declines to discard a draft. See [Documents](../documents.md).
 
 Selected document-tree rows keep accent-soft backgrounds and use the high-contrast text token for their titles. The document knowledge graph always fits its containing panel; pan and zoom remain local to the graph rather than creating horizontal page scrolling. Populated workspace screens are covered by the real-database phone, landscape, tablet, desktop and enlarged-text reflow suite in `web/e2e-real/responsive.spec.ts`.

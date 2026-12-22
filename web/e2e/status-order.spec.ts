@@ -217,7 +217,7 @@ for (const theme of ["light", "dark"] as const) {
         animations: "disabled",
       });
       const result = await new AxeBuilder({ page })
-        .include(".status-dialog")
+        .include('[role="dialog"]')
         .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
         .analyze();
       expect(result.violations).toEqual([]);

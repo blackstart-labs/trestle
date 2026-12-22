@@ -36,6 +36,7 @@
 
   onMount(() => {
     const previous = document.activeElement as HTMLElement | null;
+    const self = dialog;
     // Start on the first field when there is one, otherwise the dialog.
     const field =
       dialog &&
@@ -44,6 +45,9 @@
       );
     (field ?? dialog)?.focus();
     return () => {
+      // Leave focus alone when closing already sent it somewhere better.
+      const active = document.activeElement;
+      if (active && active !== document.body && !self?.contains(active)) return;
       if (previous && document.contains(previous)) previous.focus();
     };
   });

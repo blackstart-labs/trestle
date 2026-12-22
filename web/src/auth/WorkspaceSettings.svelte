@@ -1,10 +1,11 @@
 <script lang="ts">
   import Button from "../ui/Button.svelte";
+  import Avatar from "../ui/Avatar.svelte";
+  import { ask, askDiscard } from "../lib/confirm";
   import Feedback from "../ui/Feedback.svelte";
   import Icon from "../ui/Icon.svelte";
   import Toast from "../ui/Toast.svelte";
   import type { Workspace } from "./WorkspaceChooser.svelte";
-  import { identityHue, initials } from "../lib/identity";
 
   let {
     workspace,
@@ -40,16 +41,29 @@
       e.preventDefault();
       e.returnValue = "";
     };
-    const beforeNavigate = (e: MouseEvent) => {
-      const link = (e.target as Element | null)?.closest("a[href]");
+    let approved = false;
+    const beforeNavigate = async (e: MouseEvent) => {
+      const link = (e.target as Element | null)?.closest<HTMLAnchorElement>(
+        "a[href]",
+      );
+      // Modified clicks open elsewhere and leave this form in place.
       if (
-        link &&
-        !link.hasAttribute("download") &&
-        !confirm("Leave workspace settings? Your unsaved changes will be lost.")
-      ) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-      }
+        approved ||
+        !link ||
+        link.hasAttribute("download") ||
+        e.ctrlKey ||
+        e.metaKey ||
+        e.shiftKey
+      )
+        return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (!(await askDiscard("Your workspace settings have not been saved.")))
+        return;
+      // Follow the link the person chose, this time past the guard.
+      approved = true;
+      link.click();
+      approved = false;
     };
     window.addEventListener("beforeunload", beforeUnload);
     document.addEventListener("click", beforeNavigate, true);
@@ -115,7 +129,15 @@
 
   async function handleRemoveImage() {
     if (!canManage || uploadingImage || deletingImage) return;
-    if (!confirm("Remove the workspace icon?")) return;
+    if (
+      !(await ask({
+        title: "Remove the workspace icon?",
+        description: "The workspace initials will be shown instead.",
+        confirm: "Remove icon",
+        danger: true,
+      }))
+    )
+      return;
     deletingImage = true;
     error = null;
     const csrf = getCsrfToken();
@@ -220,29 +242,15 @@
     <div class="field">
       <span class="field-label">Workspace icon</span>
       <div class="avatar-uploader">
-        <div
-          class="avatar-display"
-          style:--avatar-hue={identityHue(workspace.id)}
-        >
-          {#if workspace.avatar_url}<img
-              src={`/api/v1/workspaces/${workspace.id}/image?v=${imageVersion}`}
-              alt={workspace.name}
-              class="avatar-img"
-              onerror={(e) => {
-                (e.currentTarget as HTMLElement).style.display = "none";
-                const fallback = (e.currentTarget as HTMLElement)
-                  .nextElementSibling;
-                if (fallback) (fallback as HTMLElement).style.display = "flex";
-              }}
-            />{/if}
-          <span
-            class="avatar-fallback"
-            class:visible={!workspace.avatar_url}
-            aria-hidden="true"
-          >
-            {initials(workspace.name)}
-          </span>
-        </div>
+        <Avatar
+          id={workspace.id}
+          name={workspace.name}
+          avatarUrl={workspace.avatar_url
+            ? `/api/v1/workspaces/${workspace.id}/image?v=${imageVersion}`
+            : null}
+          size="xl"
+          class="avatar-square"
+        />
 
         {#if canManage}
           <div class="uploader-controls">
@@ -315,7 +323,7 @@
     aria-labelledby="export-heading"
   >
     <div class="settings-panel-heading">
-      <h2 id="export-heading" tabindex="-1">Data export & backup</h2>
+      <h2 id="export-heading" tabindex="-1">Data export and backup</h2>
       <p>Download a complete snapshot of all workspace data as JSON.</p>
     </div>
 
@@ -352,36 +360,6 @@
     gap: var(--space-4);
     margin-top: var(--space-2);
   }
-  .avatar-display {
-    width: 4rem;
-    height: 4rem;
-    border-radius: var(--radius-md);
-    background: oklch(0.85 0.08 var(--avatar-hue, 220));
-    color: oklch(0.25 0.08 var(--avatar-hue, 220));
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-weight: 600;
-    font-size: var(--text-lg);
-    overflow: hidden;
-    flex-shrink: 0;
-    border: var(--border-width) solid var(--line);
-  }
-  .avatar-img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
-  .avatar-fallback {
-    display: none;
-    width: 100%;
-    height: 100%;
-    align-items: center;
-    justify-content: center;
-  }
-  .avatar-fallback.visible {
-    display: flex;
-  }
   .uploader-controls {
     display: flex;
     flex: 1 1 10rem;
@@ -396,16 +374,6 @@
     align-items: center;
     gap: var(--space-2);
   }
-  .visually-hidden {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    border: 0;
-  }
   .ws-form {
     display: flex;
     flex-direction: column;
@@ -416,9 +384,8 @@
     border-top: var(--border-width) solid var(--line);
   }
   .export-description {
-    font-size: var(--text-sm);
+    font-size: var(--text-small);
     color: var(--text-secondary);
-    line-height: var(--line-height-base);
     margin: 0 0 var(--space-4) 0;
   }
   .export-actions {

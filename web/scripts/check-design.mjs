@@ -52,6 +52,25 @@ const rules = [
     message: 'Native <input type="date">. Use ui/DatePicker.svelte.',
   },
   {
+    id: "native-dialog",
+    scope: "any",
+    test: (line) => /(?<![\w.$])(window\.)?(confirm|alert|prompt)\(/.test(line),
+    message:
+      "Browser dialog. Use ask() or askDiscard() from lib/confirm.ts, which show the shared Modal.",
+  },
+  {
+    id: "unknown-token",
+    scope: "any",
+    // A misspelt variable silently drops the whole declaration. A fallback
+    // (var(--x, …)) or a computed name (var(--cat-{c})) is left alone.
+    test: (line) =>
+      [...line.matchAll(/var\((--[\w-]+)\s*\)/g)].some(
+        ([, name]) => !defined.has(name),
+      ),
+    message:
+      "This CSS variable is not defined anywhere, so the browser ignores the declaration. Use a token from tokens.css.",
+  },
+  {
     id: "inline-style",
     scope: "markup",
     test: (line) => /\sstyle=["{]/.test(line),
@@ -172,6 +191,14 @@ function regions(file, text) {
     return tagged;
   });
 }
+
+// Every custom property set in a stylesheet, a style block or a directive.
+const defined = new Set();
+for (const file of walk(root))
+  for (const [, name] of readFileSync(file, "utf8").matchAll(
+    /(?:^|[\s;{"]|style:)(--[\w-]+)\s*[:=]|@property\s+(--[\w-]+)/gm,
+  ))
+    if (name) defined.add(name);
 
 const problems = [];
 for (const file of walk(root)) {

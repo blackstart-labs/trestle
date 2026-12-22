@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
+import { answer } from "../test-confirm";
 import { expect, test, vi } from "vitest";
 import EditProjectModal from "./EditProjectModal.svelte";
 import type { Project } from "./ProjectsView.svelte";
@@ -102,16 +103,18 @@ test("failed saves retain the draft, block duplicate submits, and can retry", as
 
 test("closing a dirty edit requires confirmation", async () => {
   const { onclose } = setup();
-  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
   await fireEvent.input(screen.getByLabelText("Description"), {
     target: { value: "Unsaved" },
   });
   await fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-  expect(confirm).toHaveBeenCalled();
+  await answer("Discard unsaved changes?", "Cancel");
   expect(onclose).not.toHaveBeenCalled();
-  confirm.mockReturnValue(true);
-  await fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
-  expect(onclose).toHaveBeenCalledTimes(1);
+  await fireEvent.keyDown(
+    screen.getByRole("dialog", { name: "Edit project" }),
+    { key: "Escape" },
+  );
+  await answer("Discard unsaved changes?", "Discard changes");
+  await waitFor(() => expect(onclose).toHaveBeenCalledTimes(1));
 });
 
 test("invalid slugs are explained without writing", async () => {

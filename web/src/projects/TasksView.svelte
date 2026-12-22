@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { ask } from "../lib/confirm";
   import Button from "../ui/Button.svelte";
   import InputField from "../ui/InputField.svelte";
   import MarkdownEditor from "../ui/MarkdownEditor.svelte";
@@ -740,7 +741,7 @@
     showCreate = true;
   }
 
-  function closeCreate() {
+  async function closeCreate() {
     if (creating) return;
     if (
       (createTitle.trim() ||
@@ -748,9 +749,11 @@
         createAssigneeIds.length ||
         createMilestoneId ||
         createDueDate) &&
-      !confirm(
-        "Close this task draft? Your unsaved text will be kept until you leave this Project.",
-      )
+      !(await ask({
+        title: "Close this task draft?",
+        description: "Your text is kept until you leave this Project.",
+        confirm: "Close draft",
+      }))
     )
       return;
     showCreate = false;
@@ -901,7 +904,12 @@
 
   async function handleDeleteTask(task: Task) {
     if (
-      !confirm(`Permanently delete task ${task.human_key}: "${task.title}"?`)
+      !(await ask({
+        title: `Delete task ${task.human_key}?`,
+        description: `“${task.title}” will be permanently deleted. This action cannot be undone.`,
+        confirm: "Delete task",
+        danger: true,
+      }))
     ) {
       return;
     }
@@ -1695,22 +1703,20 @@
       <div class="milestones-grid" role="list" aria-label="Project milestones">
         {#each filteredMilestones as m (m.id)}
           <article
-            class="milestone-card panel"
+            class="milestone-card card"
             role="listitem"
-            style:--milestone-color={m.color || "#6366f1"}
+            style:--milestone-color={m.color || "var(--accent)"}
           >
             <div class="card-head">
               <div class="title-group">
-                <span
-                  class="color-dot"
-                  style:background={m.color || "var(--accent)"}
-                  aria-hidden="true"
-                ></span>
+                <span class="color-dot" aria-hidden="true"></span>
                 <span
                   class="status-chip"
-                  class:chip-open={m.status === "open"}
-                  class:chip-closed={m.status === "closed"}
+                  style:--status-color={m.status === "open"
+                    ? "var(--cat-unstarted)"
+                    : "var(--cat-completed)"}
                 >
+                  <span class="dot" aria-hidden="true"></span>
                   {m.status === "open" ? "Open" : "Closed"}
                 </span>
                 <h3 class="milestone-title">{m.title}</h3>
@@ -1759,7 +1765,7 @@
                   {/if}
                 </span>
                 {#if m.status === "open" && (m.due_date || m.end_date) && isOverdue(m.due_date || m.end_date || null)}
-                  <span class="overdue-tag">Overdue</span>
+                  <span class="pill" data-tone="danger">Overdue</span>
                 {/if}
               </div>
 
@@ -1771,7 +1777,7 @@
                     completed ({getMilestonePercent(m)}%)
                   </span>
                 {:else}
-                  <span class="muted">0 tasks assigned</span>
+                  <span>0 tasks assigned</span>
                 {/if}
               </div>
             </div>
@@ -1788,7 +1794,6 @@
                 <div
                   class="progress-fill"
                   style:inline-size={`${getMilestonePercent(m)}%`}
-                  style:background={m.color || "var(--accent)"}
                 ></div>
               </div>
             {/if}
@@ -2403,14 +2408,6 @@
   }
 
   /* ── Toolbar ─────────────────────────────────────────────────── */
-  .toolbar {
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-    flex-wrap: wrap;
-    margin-bottom: var(--space-4);
-  }
-
   .filter-dropdowns {
     display: flex;
     align-items: center;
@@ -2614,25 +2611,6 @@
   .delete-btn:hover:not(:disabled) {
     color: var(--danger);
     background: var(--danger-soft);
-  }
-
-  .pagination-bar {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: var(--space-3);
-    flex-wrap: wrap;
-    margin-top: var(--space-4);
-  }
-
-  .page-indicator {
-    font-size: var(--text-small);
-    color: var(--text-muted);
-  }
-
-  .pagination-buttons {
-    display: flex;
-    gap: var(--space-2);
   }
 
   .skeleton-list {
@@ -2853,132 +2831,6 @@
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 26rem), 1fr));
     gap: var(--space-4);
-  }
-
-  .milestone-card {
-    padding: var(--space-4);
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    background: var(--surface-card);
-  }
-
-  .milestone-card .card-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-3);
-  }
-
-  .milestone-card .title-group {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    flex-wrap: wrap;
-    min-width: 0;
-  }
-
-  .milestone-card .color-dot {
-    inline-size: 0.65rem;
-    block-size: 0.65rem;
-    border-radius: 50%;
-    flex-shrink: 0;
-  }
-
-  .milestone-card .status-chip {
-    display: inline-flex;
-    align-items: center;
-    padding: 0.125rem 0.5rem;
-    font-size: var(--text-xs);
-    font-weight: 500;
-    border-radius: var(--radius-full);
-    border: 1px solid var(--border);
-  }
-
-  .milestone-card .chip-open {
-    color: var(--cat-unstarted);
-    border-color: var(--cat-unstarted);
-    background: var(--surface-panel);
-  }
-
-  .milestone-card .chip-closed {
-    color: var(--cat-completed);
-    border-color: var(--cat-completed);
-    background: var(--surface-panel);
-  }
-
-  .milestone-card .milestone-title {
-    margin: 0;
-    font-size: var(--text-base);
-    font-weight: 600;
-    color: var(--text);
-  }
-
-  .milestone-card .card-actions {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    flex-shrink: 0;
-  }
-
-  .milestone-card .milestone-description {
-    margin: 0;
-    font-size: var(--text-sm);
-    color: var(--text-secondary);
-    line-height: 1.45;
-  }
-
-  .milestone-card .meta-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-3);
-    flex-wrap: wrap;
-    font-size: var(--text-xs);
-    color: var(--text-secondary);
-  }
-
-  .milestone-card .due-pill {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-  }
-
-  .milestone-card .overdue-tag {
-    padding: 0.1rem 0.4rem;
-    border-radius: var(--radius-xs);
-    background: var(--danger-soft);
-    color: var(--danger);
-    font-size: 0.6875rem;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-  }
-
-  .milestone-card .task-stats {
-    font-weight: 500;
-  }
-
-  .milestone-card .muted {
-    color: var(--text-muted);
-    font-weight: 400;
-  }
-
-  .milestone-card .progress-rail {
-    inline-size: 100%;
-    block-size: 6px;
-    background: var(--surface-panel);
-    border-radius: var(--radius-full);
-    overflow: hidden;
-    border: 1px solid var(--line);
-  }
-
-  .milestone-card .progress-fill {
-    block-size: 100%;
-    border-radius: var(--radius-full);
-    transition: inline-size var(--duration-normal) var(--ease-out);
   }
 
   .milestone-toolbar-actions {

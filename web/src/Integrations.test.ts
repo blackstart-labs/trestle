@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
+import { answer } from "./test-confirm";
 import { expect, test, vi } from "vitest";
 import Integrations from "./Integrations.svelte";
 
@@ -94,7 +95,6 @@ test("save errors preserve credentials and dirty close requires confirmation", a
         )
       : original(url, init),
   );
-  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
   render(Integrations, { workspace, signedIn: true });
   await fireEvent.click(
     await screen.findByRole("button", { name: "Connect Discord" }),
@@ -111,8 +111,8 @@ test("save errors preserve credentials and dirty close requires confirmation", a
     "invalid",
   );
   await fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-  expect(confirm).toHaveBeenCalled();
-  expect(screen.getByRole("dialog")).toBeTruthy();
+  await answer("Discard unsaved changes?", "Cancel");
+  expect(screen.getByLabelText("Webhook URL")).toBeTruthy();
 });
 
 test("members cannot fetch or configure integrations", () => {

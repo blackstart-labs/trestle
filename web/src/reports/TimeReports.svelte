@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { formatDueDate } from "../lib/identity";
+  import Icon from "../ui/Icon.svelte";
   import Button from "../ui/Button.svelte";
   import DatePicker from "../ui/DatePicker.svelte";
   import Select from "../ui/Select.svelte";
@@ -143,7 +145,7 @@
     >Time reports are available to contributors. Owners and admins can report on
     the full team.</Feedback
   >{:else}
-  <div class="report-toolbar">
+  <div class="toolbar">
     <Button disabled={loading} onclick={() => period("day")}>Today</Button
     ><Button disabled={loading} onclick={() => period("week")}>This week</Button
     ><Button disabled={loading} onclick={() => period("month")}
@@ -151,41 +153,59 @@
     >
   </div>
   <form
-    class="report-toolbar"
+    class="toolbar report-filters"
     onsubmit={(e) => {
       e.preventDefault();
       void load();
     }}
   >
-    <DatePicker
-      label="From date"
-      value={from}
-      onchange={(v) => (from = v)}
-      disabled={loading}
-    /><DatePicker
-      label="To date"
-      value={to}
-      onchange={(v) => (to = v)}
-      disabled={loading}
-    /><Select
-      label="Report project"
-      value={project}
-      options={[
-        { value: "", label: "All projects" },
-        ...projects.map((p) => ({ value: p.id, label: p.name })),
-      ]}
-      onchange={(v) => (project = v)}
-      disabled={loading}
-    />{#if manager}<Select
-        label="Report member"
-        value={user}
-        options={[
-          { value: "", label: "All members" },
-          ...members.map((m) => ({ value: m.user_id, label: m.display_name })),
-        ]}
-        onchange={(v) => (user = v)}
+    <div class="field">
+      <label for="report-from">From date</label><DatePicker
+        id="report-from"
+        label="From date"
+        value={from}
+        onchange={(v) => (from = v)}
         disabled={loading}
-      />{/if}<Button type="submit" variant="primary" disabled={loading}
+      />
+    </div>
+    <div class="field">
+      <label for="report-to">To date</label><DatePicker
+        id="report-to"
+        label="To date"
+        value={to}
+        onchange={(v) => (to = v)}
+        disabled={loading}
+      />
+    </div>
+    <div class="field">
+      <label for="report-project">Project</label><Select
+        id="report-project"
+        label="Report project"
+        value={project}
+        options={[
+          { value: "", label: "All projects" },
+          ...projects.map((p) => ({ value: p.id, label: p.name })),
+        ]}
+        onchange={(v) => (project = v)}
+        disabled={loading}
+      />
+    </div>
+    {#if manager}<div class="field">
+        <label for="report-member">Member</label><Select
+          id="report-member"
+          label="Report member"
+          value={user}
+          options={[
+            { value: "", label: "All members" },
+            ...members.map((m) => ({
+              value: m.user_id,
+              label: m.display_name,
+            })),
+          ]}
+          onchange={(v) => (user = v)}
+          disabled={loading}
+        />
+      </div>{/if}<Button type="submit" variant="primary" disabled={loading}
       >Apply filters</Button
     >
   </form>
@@ -193,15 +213,18 @@
     ><Button disabled={loading} onclick={() => load()}>Retry report</Button
     >{/if}
   {#if loading}<Feedback announcement="status">Loading recorded time…</Feedback>
-    <div class="panel report-loading" aria-hidden="true"></div>{:else if !error}
+    <div
+      class="panel skeleton report-loading"
+      aria-hidden="true"
+    ></div>{:else if !error}
     <div class="report-totals panel">
       <div>
         <h3>Total hours</h3>
-        <strong>{total.toFixed(2)}</strong>
+        <strong class="num">{total.toFixed(2)}</strong>
       </div>
       <div>
         <h3>Time entries</h3>
-        <strong>{count}</strong>
+        <strong class="num">{count}</strong>
       </div>
       <p>
         Totals cover all entries matching the applied filters. Up to 100 entries
@@ -210,46 +233,45 @@
     </div>
     {#each entries as entry (entry.id)}<article class="card report-row">
         <div>
-          <p>{entry.date} · {entry.user_name}</p>
+          <p class="note">{formatDueDate(entry.date)} · {entry.user_name}</p>
           <h3>
             <a
               href={`#task/${workspace.id}/${entry.project_id}/${entry.task_id}`}
               >{entry.task_key} · {entry.task_title}</a
             >
           </h3>
-          <p>{entry.project_name}</p>
+          <p class="note">{entry.project_name}</p>
           {#if entry.description}<p>{entry.description}</p>{/if}
         </div>
-        <strong>{entry.hours.toFixed(2)} h</strong>
+        <strong class="num">{entry.hours.toFixed(2)} h</strong>
       </article>{:else}<div class="empty">
+        <span class="empty-mark"><Icon name="clock" size={22} /></span>
         <h3>No recorded time</h3>
         <p>Track time on a task or change the date range.</p>
       </div>{/each}
-    {#if more || offset}<div class="report-toolbar">
-        <Button
-          disabled={loading || offset === 0}
-          onclick={() => {
-            offset -= 100;
-            void load(false);
-          }}>Previous page</Button
-        >
-        <p>Page {offset / 100 + 1}</p>
-        <Button
-          disabled={loading || !more}
-          onclick={() => {
-            offset += 100;
-            void load(false);
-          }}>Next page</Button
-        >
+    {#if more || offset}<div class="pagination-bar">
+        <span class="page-indicator num">Page {offset / 100 + 1}</span>
+        <div class="pagination-buttons">
+          <Button
+            disabled={loading || offset === 0}
+            onclick={() => {
+              offset -= 100;
+              void load(false);
+            }}>Previous page</Button
+          >
+          <Button
+            disabled={loading || !more}
+            onclick={() => {
+              offset += 100;
+              void load(false);
+            }}>Next page</Button
+          >
+        </div>
       </div>{/if}{/if}{/if}
 
 <style>
-  .report-toolbar {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-3);
+  .report-filters {
     align-items: end;
-    margin-block: var(--space-4);
   }
   .report-totals {
     display: flex;
@@ -278,11 +300,11 @@
     min-width: 0;
     overflow-wrap: anywhere;
   }
-  .report-row p {
-    margin-block: var(--space-2);
+  .report-row > div {
+    display: grid;
+    gap: var(--space-1);
   }
   .report-loading {
     min-height: 12rem;
-    background: var(--surface-sunken);
   }
 </style>

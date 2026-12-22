@@ -34,12 +34,15 @@ These are checked by `npm run lint:design` (CI fails on a violation),
    (and their `-soft` fills), `--cat-*` for status categories. Derived
    tints must reference a variable, like
    `oklch(0.92 0.05 var(--project-hue))`. Pure white or black with alpha is
-   allowed for glints and shadows. Need a new colour role? Add a token to
+   allowed for glints and shadows. A token must exist: the guard rejects a
+   `var(--…)` that nothing defines. Need a new colour role? Add a token to
    `tokens.css` with light and dark values and document it.
-2. **No native pickers.** Never use `<select>` or `<input type="date">`. Use
+2. **No native pickers or dialogs.** Never use `<select>` or `<input type="date">`. Use
    `ui/Select.svelte` (variants `field`, `chip`, `ghost`) and
    `ui/DatePicker.svelte`. For multi-choice, like people or labels, use
    `ui/MultiPicker.svelte`.
+   Never call the browser's `confirm()`, `alert()` or `prompt()`. Use `ask()`
+   or `askDiscard()` from `lib/confirm.ts`.
 3. **No inline `style="…"` attributes.** The CSP is `style-src 'self'`. Pass
    dynamic values with Svelte directives: `style:--status-color={c}`.
 4. **No third-party runtime requests.** No CDN fonts, scripts or images. Install
@@ -81,6 +84,8 @@ Reviewers question every one.
 | Date | `ui/DatePicker.svelte` |
 | People or labels | `ui/MultiPicker.svelte`. Toggles apply immediately; there is no confirm step. |
 | Dialog | `ui/Modal.svelte`. It handles focus trap, Escape, focus return and the phone sheet. |
+| Confirmation | `await ask({ title, description, confirm, danger })` from `lib/confirm.ts`. The button names the action. Unsaved drafts use `askDiscard(description)`. |
+| Unsaved work on navigation | `guardLeave(canLeave)` from `lib/leave.ts`, plus `beforeunload` |
 | Side panel | Follow `projects/TaskDetailDrawer.svelte`: `drawerIn`/`drawerOut`, focus trap, and an unsaved-changes guard |
 | Success message | `ui/Toast.svelte`, which is transient |
 | Error or warning | `ui/Feedback.svelte` inline with `tone="danger"`. It stays until fixed and is never a toast. |
@@ -90,6 +95,7 @@ Reviewers question every one.
 | Status, priority, labels | `.status-chip`, `.priority` (`data-priority`), `.label-badge`, always with words, never colour alone |
 | People | `.avatar` with `style:--avatar-hue={identityHue(id)}` and `initials(name)` from `lib/identity.ts` |
 | Dates and recency | `formatDueDate`, `isOverdue`, `relativeTime` from `lib/identity.ts` |
+| Filters, search, paging | `.toolbar` with ghost Selects, `.search-field` around an icon and input, `.pagination-bar` below the list |
 | Page header | `.page-head` with a noun title (`h2`), one supporting sentence, and `.page-actions` on the right |
 | Navigation and search | Add destinations to the sidebar `nav` and the command palette list in `App.svelte`; change views through `go()` so they use View Transitions |
 

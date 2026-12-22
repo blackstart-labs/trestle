@@ -12,7 +12,7 @@
     id: string;
     name: string;
     avatarUrl?: string | null;
-    size?: "sm" | "md" | "lg";
+    size?: "sm" | "md" | "lg" | "xl";
     class?: string;
     title?: string;
   } = $props();
@@ -28,11 +28,7 @@
 </script>
 
 <span
-  class="avatar {size === 'sm'
-    ? 'avatar-sm'
-    : size === 'lg'
-      ? 'avatar-lg'
-      : ''} {className}"
+  class="avatar {size === 'md' ? '' : `avatar-${size}`} {className}"
   style:--avatar-hue={identityHue(id)}
   {title}
   aria-hidden="true"

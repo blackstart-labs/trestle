@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { answer } from "../e2e/answer";
 
 test("real sign-in, diagram persistence, concurrent edits and archive/restore", async ({
   page,
@@ -58,24 +59,24 @@ test("real sign-in, diagram persistence, concurrent edits and archive/restore", 
   await expect(page.getByLabel("Board title", { exact: true })).toHaveValue(
     `${title} local draft`,
   );
-  page.once("dialog", (d) => d.accept());
   await page
     .getByRole("button", { name: "Reload saved board", exact: true })
     .click();
+  await answer(page, true);
   await expect(page.getByLabel("Board title", { exact: true })).toHaveValue(
     `${title} from another editor`,
   );
-  page.once("dialog", (d) => d.accept());
   await page.getByRole("button", { name: "Export board", exact: true }).click();
   await page
     .getByRole("option", { name: "Archive board", exact: true })
     .click();
+  await answer(page, true);
   await expect(page.getByLabel("Board title", { exact: true })).toBeDisabled();
-  page.once("dialog", (d) => d.accept());
   await page.getByRole("button", { name: "Export board", exact: true }).click();
   await page
     .getByRole("option", { name: "Restore board", exact: true })
     .click();
+  await answer(page, true);
   await expect(page.getByLabel("Board title", { exact: true })).toBeEnabled();
   await expect(page.locator('svg[aria-label="Board canvas"] text')).toHaveText(
     "Build and test",

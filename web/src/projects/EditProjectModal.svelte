@@ -1,5 +1,6 @@
 <script lang="ts">
   import Button from "../ui/Button.svelte";
+  import { askDiscard } from "../lib/confirm";
   import Feedback from "../ui/Feedback.svelte";
   import Icon from "../ui/Icon.svelte";
   import Modal from "../ui/Modal.svelte";
@@ -90,9 +91,12 @@
     removeImage = true;
   }
 
-  function requestClose() {
+  async function requestClose() {
     if (saving) return;
-    if (dirty && !confirm("Discard your unsaved changes to this project?"))
+    if (
+      dirty &&
+      !(await askDiscard("This project's changes have not been saved."))
+    )
       return;
     imageRevision++;
     if (newImagePreview && newImagePreview.startsWith("blob:")) {
@@ -285,9 +289,9 @@
         disabled={saving || !canManage}></textarea>
     </div>
 
-    <div class="project-export-box">
+    <div class="inset project-export-box">
       <div class="export-meta">
-        <span class="export-title">Project Data Export</span>
+        <span class="export-title">Project data export</span>
         <span class="export-note"
           >Download tasks, milestones, statuses, and time logs.</span
         >
@@ -366,20 +370,17 @@
     justify-content: space-between;
     gap: var(--space-4);
     padding: var(--space-3);
-    border-radius: var(--radius);
-    background: var(--surface-muted);
-    border: var(--border-width) solid var(--line);
     margin-top: var(--space-2);
   }
 
   .export-meta {
     display: flex;
     flex-direction: column;
-    gap: var(--space-0-5);
+    gap: var(--space-1);
   }
 
   .export-title {
-    font-size: var(--text-sm);
+    font-size: var(--text-small);
     font-weight: 500;
     color: var(--text);
   }

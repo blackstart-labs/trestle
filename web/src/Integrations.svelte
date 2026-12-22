@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tick } from "svelte";
+  import { askDiscard } from "./lib/confirm";
   import type { Workspace } from "./auth/WorkspaceChooser.svelte";
   import type { Project } from "./projects/ProjectsView.svelte";
   import Button from "./ui/Button.svelte";
@@ -211,13 +212,13 @@
     editing = provider;
   }
 
-  function closeEditor() {
+  async function closeEditor() {
     if (busy) return;
-    const focused = document.activeElement as HTMLElement | null;
-    if (dirty && !window.confirm("Discard unsaved integration changes?")) {
-      void tick().then(() => focused?.focus());
+    if (
+      dirty &&
+      !(await askDiscard("This integration's changes have not been saved."))
+    )
       return;
-    }
     editing = "";
     secret = "";
     chat = "";

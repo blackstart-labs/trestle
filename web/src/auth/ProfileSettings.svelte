@@ -1,10 +1,11 @@
 <script lang="ts">
   import Button from "../ui/Button.svelte";
+  import Avatar from "../ui/Avatar.svelte";
+  import { ask } from "../lib/confirm";
   import Feedback from "../ui/Feedback.svelte";
   import Icon from "../ui/Icon.svelte";
   import Toast from "../ui/Toast.svelte";
   import type { User } from "./SignIn.svelte";
-  import { identityHue, initials } from "../lib/identity";
 
   let {
     user,
@@ -81,7 +82,15 @@
   }
 
   async function handleRemoveAvatar() {
-    if (!confirm("Remove your profile picture?")) return;
+    if (
+      !(await ask({
+        title: "Remove your profile picture?",
+        description: "Your initials will be shown instead.",
+        confirm: "Remove picture",
+        danger: true,
+      }))
+    )
+      return;
     deletingAvatar = true;
     error = null;
     const csrf = getCsrfToken();
@@ -164,22 +173,12 @@
   <div class="field">
     <span class="field-label">Profile picture</span>
     <div class="avatar-uploader">
-      <div class="avatar-display" style:--avatar-hue={identityHue(user.id)}>
-        <img
-          src={`/api/v1/users/${user.id}/avatar?v=${avatarVersion}`}
-          alt={user.display_name}
-          class="avatar-img"
-          onerror={(e) => {
-            (e.currentTarget as HTMLElement).style.display = "none";
-            const fallback = (e.currentTarget as HTMLElement)
-              .nextElementSibling;
-            if (fallback) (fallback as HTMLElement).style.display = "flex";
-          }}
-        />
-        <span class="avatar-fallback" aria-hidden="true">
-          {initials(user.display_name)}
-        </span>
-      </div>
+      <Avatar
+        id={user.id}
+        name={user.display_name}
+        avatarUrl={`/api/v1/users/${user.id}/avatar?v=${avatarVersion}`}
+        size="xl"
+      />
 
       <div class="uploader-controls">
         <label class="btn btn-secondary file-picker-label">
@@ -257,33 +256,6 @@
     gap: var(--space-4);
     margin-top: var(--space-2);
   }
-  .avatar-display {
-    width: 4rem;
-    height: 4rem;
-    border-radius: var(--radius-full);
-    background: oklch(0.85 0.08 var(--avatar-hue, 220));
-    color: oklch(0.25 0.08 var(--avatar-hue, 220));
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-weight: 600;
-    font-size: var(--text-lg);
-    overflow: hidden;
-    flex-shrink: 0;
-    border: var(--border-width) solid var(--line);
-  }
-  .avatar-img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
-  .avatar-fallback {
-    display: none;
-    width: 100%;
-    height: 100%;
-    align-items: center;
-    justify-content: center;
-  }
   .uploader-controls {
     display: flex;
     flex: 1 1 10rem;
@@ -297,16 +269,6 @@
     display: inline-flex;
     align-items: center;
     gap: var(--space-2);
-  }
-  .visually-hidden {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    border: 0;
   }
   .profile-form {
     display: flex;

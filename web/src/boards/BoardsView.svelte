@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { askDiscard } from "../lib/confirm";
+  import { guardLeave } from "../lib/leave";
   import Button from "../ui/Button.svelte";
   import Select from "../ui/Select.svelte";
   import Feedback from "../ui/Feedback.svelte";
@@ -135,18 +137,18 @@
       opening = false;
     }
   }
-  function canLeave() {
+  async function canLeave() {
     return (
       !saving &&
       (!dirty ||
         !canEdit ||
-        confirm(
-          "Discard unsaved board changes? Export the drawing first if you want to keep your draft.",
-        ))
+        (await askDiscard(
+          "Export the drawing first if you want to keep your draft.",
+        )))
     );
   }
-  function back() {
-    if (!canLeave()) return;
+  async function back() {
+    if (!(await canLeave())) return;
     current = null;
     error = "";
     void load();
@@ -266,15 +268,15 @@
         e.returnValue = "";
       }
     };
-    const navigate = (e: Event) => {
-      if (!canLeave()) e.preventDefault();
-      else current = null;
-    };
+    const release = guardLeave(async () => {
+      const leaving = await canLeave();
+      if (leaving) current = null;
+      return leaving;
+    });
     window.addEventListener("beforeunload", unload);
-    window.addEventListener("trestle:before-navigate", navigate);
     return () => {
       window.removeEventListener("beforeunload", unload);
-      window.removeEventListener("trestle:before-navigate", navigate);
+      release();
       oneditingchange(false);
     };
   });
@@ -330,8 +332,9 @@
       {canArchive}
       onback={back}
       onsave={save}
-      onreload={() => {
-        if (current && canLeave()) void open(current);
+      onreload={async () => {
+        const board = current;
+        if (board && (await canLeave())) void open(board);
       }}
       ondelete={() => {
         if (current) {
@@ -353,8 +356,9 @@
       {canArchive}
       onback={back}
       onsave={save}
-      onreload={() => {
-        if (current && canLeave()) void open(current);
+      onreload={async () => {
+        const board = current;
+        if (board && (await canLeave())) void open(board);
       }}
       ondelete={() => {
         if (current) {
@@ -435,7 +439,7 @@
       >Guests can view and export Workspace boards. Ask a Workspace owner to
       change your role to edit.</Feedback
     >{/if}
-  <div class="board-toolbar">
+  <div class="toolbar">
     <div class="segmented" role="group" aria-label="Layout mode">
       <button
         type="button"
@@ -485,19 +489,17 @@
       }}
       disabled={loading || opening}
     />
-    <div class="field">
-      <label for="board-filter">Filter this page</label><input
-        id="board-filter"
-        bind:value={filter}
-        type="search"
-      />
-    </div>
+    <label class="search-field">
+      <Icon name="search" size={16} />
+      <span class="visually-hidden">Filter this page</span>
+      <input type="search" bind:value={filter} placeholder="Filter this page" />
+    </label>
   </div>
   {#if error}<Feedback tone="danger">{error}</Feedback><Button onclick={load}
       >Retry boards</Button
     >{/if}
   {#if loading}<Feedback announcement="status">Loading boards…</Feedback>
-    <div class="panel skeleton-board" aria-hidden="true"></div>
+    <div class="panel skeleton skeleton-board" aria-hidden="true"></div>
   {:else if !error && !visible.length}<div class="empty">
       <span class="empty-mark tile"><Icon name="layers" /></span>
       <h3>
@@ -547,7 +549,7 @@
                 <Icon name={b.kind === "diagram" ? "workflow" : "pencil"} />
               </span>
               <div class="card-meta">
-                <span class="board-kind-badge"
+                <span class="pill"
                   >{b.kind === "diagram" ? "Diagram" : "Whiteboard"}</span
                 >
                 <span
@@ -592,7 +594,7 @@
             <div class="row-main">
               <h3 class="row-title">{b.title}</h3>
               <div class="row-sub">
-                <span class="board-kind-badge"
+                <span class="pill"
                   >{b.kind === "diagram" ? "Diagram" : "Whiteboard"}</span
                 >
                 <span
@@ -626,7 +628,7 @@
       </div>
     {/if}
   {/if}
-  {#if offset || more}<div class="board-toolbar">
+  {#if offset || more}<div class="pagination-bar">
       <Button
         disabled={loading || offset === 0}
         onclick={() => {
@@ -665,13 +667,6 @@
 {#if success}<Toast message={success} onclear={() => (success = null)} />{/if}
 
 <style>
-  .board-toolbar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-3);
-    margin-block: var(--space-4);
-  }
   .board-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
@@ -686,7 +681,6 @@
     padding: var(--space-4);
     display: flex;
     position: relative;
-    border-radius: var(--radius-md);
   }
   .grid-card {
     flex-direction: column;
@@ -704,10 +698,9 @@
     gap: 2px;
   }
   .grid-card .card-title {
-    font-size: var(--text-base);
-    font-weight: 580;
+    font-size: var(--text-section);
+    font-weight: 540;
     margin: 0;
-    line-height: var(--line-snug);
     overflow-wrap: anywhere;
     flex: 1 1 auto;
   }
@@ -732,8 +725,8 @@
     gap: 2px;
   }
   .list-row .row-title {
-    font-size: var(--text-base);
-    font-weight: 580;
+    font-size: var(--text-section);
+    font-weight: 540;
     margin: 0;
     overflow-wrap: anywhere;
   }
@@ -741,17 +734,6 @@
     display: flex;
     align-items: center;
     gap: var(--space-2);
-  }
-  .board-kind-badge {
-    display: inline-block;
-    font-size: var(--text-xs);
-    font-weight: 540;
-    color: var(--text-secondary);
-    background: var(--surface-sunken);
-    padding: 1px 6px;
-    border-radius: var(--radius-sm);
-    border: var(--border-width) solid var(--line);
-    width: fit-content;
   }
   .board-time {
     font-size: var(--text-xs);
@@ -765,7 +747,6 @@
   }
   .skeleton-board {
     min-height: 10rem;
-    background: var(--surface-sunken);
   }
   .import-button {
     position: relative;

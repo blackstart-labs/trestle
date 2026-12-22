@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
+import { answer } from "../test-confirm";
 import { expect, test, vi } from "vitest";
 import TaskDetailDrawer from "./TaskDetailDrawer.svelte";
 import type { Task } from "./TasksView.svelte";
@@ -461,7 +462,6 @@ test("closes drawer on Escape key press", async () => {
 test("unsaved title edits are flagged and guarded before closing", async () => {
   setupFetchMock();
   const onclose = vi.fn();
-  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
 
   render(TaskDetailDrawer, {
     task: mockTask,
@@ -485,7 +485,7 @@ test("unsaved title edits are flagged and guarded before closing", async () => {
   await fireEvent.click(
     screen.getByRole("button", { name: /close task details/i }),
   );
-  expect(confirm).toHaveBeenCalled();
+  await answer("Discard unsaved changes?", "Cancel");
   expect(onclose).not.toHaveBeenCalled();
 
   // Discard restores the saved title without a prompt.
@@ -495,5 +495,4 @@ test("unsaved title edits are flagged and guarded before closing", async () => {
     screen.getByRole("button", { name: /close task details/i }),
   );
   expect(onclose).toHaveBeenCalledTimes(1);
-  confirm.mockRestore();
 });

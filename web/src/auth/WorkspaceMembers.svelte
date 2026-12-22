@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { ask } from "../lib/confirm";
   import Button from "../ui/Button.svelte";
   import InputField from "../ui/InputField.svelte";
   import Feedback from "../ui/Feedback.svelte";
@@ -191,11 +192,23 @@
 
   async function handleRemoveMember(member: Member) {
     const isSelf = member.user_id === currentUserId;
-    const confirmText = isSelf
-      ? "Are you sure you want to leave this workspace?"
-      : `Remove @${member.username} from this workspace?`;
-
-    if (!window.confirm(confirmText)) return;
+    const confirmed = await ask(
+      isSelf
+        ? {
+            title: `Leave ${workspace.name}?`,
+            description:
+              "You will lose access until an owner or admin adds you again.",
+            confirm: "Leave workspace",
+            danger: true,
+          }
+        : {
+            title: `Remove @${member.username}?`,
+            description: `They will lose access to ${workspace.name} until they are added again.`,
+            confirm: "Remove member",
+            danger: true,
+          },
+    );
+    if (!confirmed) return;
 
     errorMessage = null;
     successMessage = null;

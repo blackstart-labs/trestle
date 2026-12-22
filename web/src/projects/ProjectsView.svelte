@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { ask, askDiscard } from "../lib/confirm";
   import Button from "../ui/Button.svelte";
   import InputField from "../ui/InputField.svelte";
   import Feedback from "../ui/Feedback.svelte";
@@ -178,7 +179,7 @@
     }
   }
 
-  function closeCreate() {
+  async function closeCreate() {
     if (creating) return;
     if (
       (createName.trim() ||
@@ -186,7 +187,7 @@
         createKey.trim() ||
         createDescription.trim() ||
         createImagePreview) &&
-      !confirm("Discard this unsaved project?")
+      !(await askDiscard("This project has not been created yet."))
     )
       return;
     showCreate = false;
@@ -323,9 +324,12 @@
     if (changingProject) return;
     if (
       archive &&
-      !confirm(
-        `Archive "${project.name}"? It leaves the active projects list but keeps its tasks. You can restore it from Archived projects.`,
-      )
+      !(await ask({
+        title: `Archive "${project.name}"?`,
+        description:
+          "It leaves the active projects list but keeps its tasks. You can restore it from Archived projects.",
+        confirm: "Archive project",
+      }))
     )
       return;
 
@@ -773,30 +777,7 @@
   }
 
   .toolbar {
-    display: flex;
-    align-items: center;
     justify-content: space-between;
-    gap: var(--space-4);
-    margin-bottom: var(--space-4);
-    flex-wrap: wrap;
-  }
-
-  .search-field {
-    position: relative;
-    display: flex;
-    align-items: center;
-    width: min(100%, 22rem);
-    color: var(--text-muted);
-  }
-
-  .search-field :global(.svg-icon) {
-    position: absolute;
-    left: var(--space-3);
-    pointer-events: none;
-  }
-
-  .search-field input {
-    padding-left: 2.25rem;
   }
 
   .projects-grid {
@@ -857,17 +838,10 @@
   .project-card.skeleton {
     background: var(--surface-sunken);
     box-shadow: none;
-    animation: pulse 1.4s var(--ease-in-out) infinite alternate;
   }
 
   .project-card.skeleton::before {
     display: none;
-  }
-
-  @keyframes pulse {
-    to {
-      opacity: 0.5;
-    }
   }
 
   .card-top {

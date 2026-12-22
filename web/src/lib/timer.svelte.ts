@@ -3,6 +3,7 @@
 // lost responses, other tabs and other devices cannot duplicate or lose time.
 // A timer saved by the earlier browser-local version is detected but never
 // imported silently.
+import { ask } from "./confirm";
 
 export interface ActiveTimerData {
   id: string;
@@ -227,9 +228,12 @@ export class LiveTimer {
           ? `${running.task_key}: ${running.task_title || "another task"}`
           : "another task";
         if (
-          !confirm(
-            `A timer is already running on ${label}. Starting this one will discard its unlogged time. Continue?`,
-          )
+          !(await ask({
+            title: "Replace the running timer?",
+            description: `A timer is already running on ${label}. Starting this one discards its unlogged time.`,
+            confirm: "Replace timer",
+            danger: true,
+          }))
         ) {
           return { ok: false, cancelled: true };
         }
