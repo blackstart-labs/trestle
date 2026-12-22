@@ -12,6 +12,7 @@
     name: string;
     slug: string;
     role: string;
+    access_scope?: "workspace" | "projects";
     avatar_url?: string | null;
   }
 
@@ -195,7 +196,11 @@
               <span class="ws-name">{ws.name}</span>
               <span class="ws-slug">/{ws.slug}</span>
             </span>
-            <span class="pill role-pill" data-role={ws.role}>{ws.role}</span>
+            <span class="pill role-pill" data-role={ws.role}
+              >{ws.role}{ws.access_scope === "projects"
+                ? " · Project access"
+                : ""}</span
+            >
             <span class="ws-open">
               Open
               <Icon name="arrow-right" size={16} />

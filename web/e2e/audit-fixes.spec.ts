@@ -126,6 +126,15 @@ async function setup(page: Page, signedIn = true, timerActive = false) {
       if (path.endsWith("/time-logs"))
         return json({ spent_hours: body.hours }, 201);
     }
+    if (path.endsWith("/avatar"))
+      return route.fulfill({
+        status: 200,
+        contentType: "image/png",
+        body: Buffer.from(
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aA2sAAAAASUVORK5CYII=",
+          "base64",
+        ),
+      });
     if (path.endsWith("/me"))
       return json({ id: "owner", username: "owner", display_name: "Owner" });
     if (path.endsWith("/workspaces")) {
@@ -144,6 +153,7 @@ async function setup(page: Page, signedIn = true, timerActive = false) {
             username: "owner",
             display_name: "Owner",
             role: "owner",
+            avatar_url: "/api/v1/users/owner/avatar",
           },
         ],
       });
@@ -220,6 +230,11 @@ test("creation includes people and milestones; list and board show subtask count
   await dialog.getByRole("button", { name: "Assignees", exact: true }).click();
   await page.getByRole("option", { name: /Owner/ }).click();
   await page.keyboard.press("Escape");
+  const avatar = dialog.locator(".create-assignees img");
+  await expect(avatar).toBeVisible();
+  await expect(avatar).toHaveAttribute("src", "/api/v1/users/owner/avatar");
+  await expect(avatar).toHaveJSProperty("complete", true);
+  await expect(avatar).not.toHaveJSProperty("naturalWidth", 0);
   await dialog.getByLabel("Milestone", { exact: true }).click();
   await page.getByRole("option", { name: "Release", exact: true }).click();
   await dialog.getByRole("button", { name: "Save task" }).click();
@@ -347,3 +362,142 @@ for (const theme of ["light", "dark"]) {
     });
   }
 }
+
+test("project-only navigation shows shared projects without workspace-wide features on phones", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await setup(page);
+  await page.route("**/api/v1/workspaces", (route) =>
+    route.fulfill({
+      json: {
+        workspaces: [
+          { ...workspace, role: "member", access_scope: "projects" },
+        ],
+      },
+    }),
+  );
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { name: "Projects", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText("Core platform", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("member · Project access", { exact: true }),
+  ).toBeAttached();
+  const nav = page.getByRole("navigation", {
+    name: "Application",
+    includeHidden: true,
+  });
+  for (const label of [
+    "Dashboard",
+    "Members",
+    "Planning",
+    "Time reports",
+    "Documents",
+    "Diagrams",
+    "Whiteboards",
+  ]) {
+    await expect(
+      nav.getByRole("link", { name: label, exact: true, includeHidden: true }),
+    ).toHaveCount(0);
+  }
+  await expect(
+    page.getByRole("button", { name: "Leave workspace" }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(390);
+  await page.goto("/#workspace");
+  await expect(
+    page.getByText(
+      "Workspace settings are not available with project-only access.",
+    ),
+  ).toBeVisible();
+});
+
+test("member access editor is usable at phone and desktop widths", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await setup(page);
+  const member = {
+    user_id: "bob",
+    username: "bob",
+    display_name: "Bob Builder",
+    role: "member",
+    access_scope: "projects",
+    project_ids: ["proj"],
+  };
+  const second = {
+    ...project,
+    id: "proj2",
+    name: "Research and development",
+    slug: "research",
+    key: "RND",
+  };
+  await page.route("**/api/v1/workspaces/ws/members", (route) =>
+    route.fulfill({
+      json: {
+        members: [
+          {
+            user_id: "owner",
+            username: "owner",
+            display_name: "Owner",
+            role: "owner",
+            access_scope: "workspace",
+          },
+          member,
+        ],
+      },
+    }),
+  );
+  await page.route(
+    "**/api/v1/workspaces/ws/projects?include_archived=true",
+    (route) => route.fulfill({ json: { projects: [project, second] } }),
+  );
+  let newGrant: unknown;
+  await page.route(
+    "**/api/v1/workspaces/ws/members/bob/access",
+    async (route) => {
+      newGrant = route.request().postDataJSON();
+      return route.fulfill({ json: { ...member, project_ids: ["proj2"] } });
+    },
+  );
+  await page.goto("/");
+  await page.getByRole("link", { name: "Members", exact: true }).click();
+  const edit = page.getByRole("button", { name: "Edit access for @bob" });
+  await expect(edit).toContainText("Core platform");
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(390);
+  await edit.click();
+  const modal = page.getByRole("dialog", { name: "Edit project access" });
+  await expect(
+    modal.getByRole("checkbox", { name: /Core platform/i }),
+  ).toBeChecked();
+  await modal.getByRole("checkbox", { name: /Core platform/i }).uncheck();
+  await modal
+    .getByRole("checkbox", { name: /Research and development/i })
+    .check();
+  await expect(
+    modal.getByRole("button", { name: "Save access" }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(390);
+  await modal.getByRole("button", { name: "Save access" }).click();
+  await expect(edit).toContainText("Research and development");
+  expect(newGrant).toEqual({
+    access_scope: "projects",
+    project_ids: ["proj2"],
+  });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await edit.click();
+  await expect(
+    modal.getByRole("checkbox", { name: /Research and development/i }),
+  ).toBeChecked();
+  await expect(
+    modal.getByRole("checkbox", { name: /Core platform/i }),
+  ).not.toBeChecked();
+});

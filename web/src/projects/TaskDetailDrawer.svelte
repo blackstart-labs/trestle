@@ -695,7 +695,9 @@
 
   export async function loadWorkspaceMembers() {
     try {
-      const res = await fetch(`/api/v1/workspaces/${workspace.id}/members`);
+      const res = await fetch(
+        `/api/v1/workspaces/${workspace.id}/projects/${project.id}/members`,
+      );
       if (res.ok) {
         const data = await res.json();
         workspaceMembers = data.members || [];

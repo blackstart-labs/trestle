@@ -231,8 +231,15 @@ func AddTaskDependency(ctx context.Context, pool *pgxpool.Pool, actorID *uuid.UU
 	if err != nil {
 		return DependencyLink{}, err
 	}
+	blocker := other
+	if blockerID != relatedTaskID {
+		blocker, err = getDependencyTask(ctx, tx, workspaceID, blockerID)
+		if err != nil {
+			return DependencyLink{}, err
+		}
+	}
 	if err := RecordTaskActivity(ctx, tx, workspaceID, blockedID, actorID, "dependency.added",
-		map[string]any{"task_key": other.HumanKey, "task_title": other.Title}); err != nil {
+		map[string]any{"task_key": blocker.HumanKey, "task_title": blocker.Title, "project_id": blocker.ProjectID}); err != nil {
 		return DependencyLink{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -279,7 +286,7 @@ func RemoveTaskDependency(ctx context.Context, pool *pgxpool.Pool, actorID *uuid
 		return err
 	}
 	if err := RecordTaskActivity(ctx, tx, workspaceID, blockedID, actorID, "dependency.removed",
-		map[string]any{"task_key": blocker.HumanKey, "task_title": blocker.Title}); err != nil {
+		map[string]any{"task_key": blocker.HumanKey, "task_title": blocker.Title, "project_id": blocker.ProjectID}); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)

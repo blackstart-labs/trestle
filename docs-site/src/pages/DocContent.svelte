@@ -134,26 +134,35 @@
         </tr>
         <tr>
           <td><strong>Guest</strong></td>
-          <td>Read-only access to Workspace content. Project-level private visibility and public sharing are not implemented.</td>
+          <td>View accessible content and post comments, but cannot edit tasks.</td>
           <td>Clients, external contractors, stakeholders.</td>
         </tr>
       </tbody>
     </table>
+
+    <h2>Access scope</h2>
+    <p>Role determines what a person can do; access determines where they can do it.</p>
+    <ul>
+      <li><strong>Whole workspace:</strong> Access to all current and future projects and workspace features permitted by their role.</li>
+      <li><strong>Specific projects:</strong> Select one or more projects for a Member or Guest. They see only those projects, their tasks, eligible assignees, and matching search results. Workspace-wide member lists, planning, reports, documents, boards and settings are unavailable. Newly created projects are not shared automatically.</li>
+    </ul>
+    <p>Owners and Admins always have whole-workspace access. Change a member's scope using the access control in their People row. Remove a project from the checklist to revoke access, or clear all projects to suspend their project access without removing their membership. Existing task assignments and logged time are retained; any active timer in a revoked project is discarded. Existing members retain their original whole-workspace access after upgrading.</p>
 
     <h2>Adding Team Members</h2>
     <ol>
       <li>Ask the instance operator to provision the user with <code>trestle adduser</code> if they do not have an account.</li>
       <li>Open <strong>Members</strong> in the Workspace navigation as an Owner or Admin.</li>
       <li>In <strong>Add a member</strong>, enter the existing username and select a role.</li>
-      <li>Click <strong>Add to workspace</strong>. The user can then access the Workspace.</li>
+      <li>Choose <strong>Whole workspace</strong> or <strong>Specific projects</strong>. For specific access, check the projects to share.</li>
+      <li>Click <strong>Add to workspace</strong>. The user can then access the selected scope.</li>
     </ol>
-    <p>Invitation links and email invitations are not implemented. Do not add users who should not be able to read Workspace content.</p>
+    <p>Invitation links and email invitations are not implemented. Use specific-project access when sharing work with external collaborators.</p>
 
     <h2>Ownership Transfer</h2>
     <p>A workspace has exactly one Owner. To transfer ownership:</p>
     <ul>
       <li>Open <strong>Members</strong> as the current Owner.</li>
-      <li>Choose <strong>Transfer ownership</strong> and select the new owner.</li>
+      <li>Choose <strong>Transfer ownership</strong> and select a member with whole-workspace access.</li>
       <li>Confirm your password. Ownership is transferred atomically and your role becomes Admin.</li>
     </ul>
 

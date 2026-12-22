@@ -59,6 +59,8 @@ type UserProjection struct {
 }
 
 type MemberProjection struct {
+	AccessScope     string
+	ProjectIDs      []uuid.UUID
 	UserID          uuid.UUID
 	Username        string
 	DisplayName     string
@@ -68,6 +70,7 @@ type MemberProjection struct {
 }
 
 type WorkspaceProjection struct {
+	AccessScope     string
 	ID              uuid.UUID
 	Name            string
 	Slug            string
@@ -340,7 +343,7 @@ func RevokeSession(ctx context.Context, db Querier, sessionID uuid.UUID) error {
 // ---------------------------------------------------------------------------
 
 func ListUserWorkspaces(ctx context.Context, db Querier, userID uuid.UUID) ([]WorkspaceProjection, error) {
-	rows, err := db.Query(ctx, `SELECT w.id, w.name, w.slug, wm.role, (w.avatar_data IS NOT NULL), w.avatar_updated_at
+	rows, err := db.Query(ctx, `SELECT w.id, w.name, w.slug, wm.role, (w.avatar_data IS NOT NULL), w.avatar_updated_at, wm.access_scope
 		FROM workspaces w
 		JOIN workspace_memberships wm ON wm.workspace_id = w.id
 		WHERE wm.user_id = $1
@@ -350,7 +353,7 @@ func ListUserWorkspaces(ctx context.Context, db Querier, userID uuid.UUID) ([]Wo
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (WorkspaceProjection, error) {
 		var w WorkspaceProjection
-		return w, r.Scan(&w.ID, &w.Name, &w.Slug, &w.Role, &w.HasAvatar, &w.AvatarUpdatedAt)
+		return w, r.Scan(&w.ID, &w.Name, &w.Slug, &w.Role, &w.HasAvatar, &w.AvatarUpdatedAt, &w.AccessScope)
 	})
 }
 
@@ -368,7 +371,7 @@ func GetUserMembership(ctx context.Context, db Querier, workspaceID, userID uuid
 }
 
 func ListWorkspaceMembers(ctx context.Context, db Querier, workspaceID uuid.UUID) ([]MemberProjection, error) {
-	rows, err := db.Query(ctx, `SELECT u.id, u.username, u.display_name, wm.role, (u.avatar_data IS NOT NULL), u.avatar_updated_at
+	rows, err := db.Query(ctx, `SELECT `+memberColumns+`
 		FROM workspace_memberships wm
 		JOIN users u ON u.id = wm.user_id
 		WHERE wm.workspace_id = $1 AND u.disabled_at IS NULL
@@ -385,8 +388,7 @@ func ListWorkspaceMembers(ctx context.Context, db Querier, workspaceID uuid.UUID
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (MemberProjection, error) {
-		var m MemberProjection
-		return m, r.Scan(&m.UserID, &m.Username, &m.DisplayName, &m.Role, &m.HasAvatar, &m.AvatarUpdatedAt)
+		return scanMember(r)
 	})
 }
 
@@ -394,7 +396,11 @@ func assignableRole(role string) bool { return role == "admin" || role == "membe
 
 // AddWorkspaceMember returns ErrConflict if already a member, ErrForbidden for a non-assignable role.
 func AddWorkspaceMember(ctx context.Context, pool *pgxpool.Pool, actorID *uuid.UUID, workspaceID, targetUserID uuid.UUID, role string) (MemberProjection, error) {
-	if !assignableRole(role) {
+	return AddWorkspaceMemberWithAccess(ctx, pool, actorID, workspaceID, targetUserID, role, AccessWorkspace, nil)
+}
+
+func AddWorkspaceMemberWithAccess(ctx context.Context, pool *pgxpool.Pool, actorID *uuid.UUID, workspaceID, targetUserID uuid.UUID, role, scope string, projectIDs []uuid.UUID) (MemberProjection, error) {
+	if !assignableRole(role) || !ValidateAccess(scope, role, projectIDs) {
 		return MemberProjection{}, ErrForbidden
 	}
 	tx, err := pool.Begin(ctx)
@@ -411,8 +417,15 @@ func AddWorkspaceMember(ctx context.Context, pool *pgxpool.Pool, actorID *uuid.U
 		workspaceID, targetUserID, role); err != nil {
 		return MemberProjection{}, MapErr(err)
 	}
+	if err := setProjectAccess(ctx, tx, workspaceID, targetUserID, scope, projectIDs); err != nil {
+		return MemberProjection{}, err
+	}
+	m, err = readMember(ctx, tx, workspaceID, targetUserID)
+	if err != nil {
+		return MemberProjection{}, err
+	}
 	if err := RecordAuditEvent(ctx, tx, actorID, "workspace.member_added", map[string]any{
-		"workspace_id": workspaceID, "target_user_id": targetUserID, "role": role,
+		"workspace_id": workspaceID, "target_user_id": targetUserID, "role": role, "access_scope": scope, "project_ids": projectIDs,
 	}); err != nil {
 		return MemberProjection{}, err
 	}
@@ -458,6 +471,15 @@ func UpdateWorkspaceMemberRole(ctx context.Context, pool *pgxpool.Pool, actorID 
 	if err != nil {
 		return MemberProjection{}, err
 	}
+	if newRole == "admin" {
+		var accessScope string
+		if err := tx.QueryRow(ctx, "SELECT access_scope FROM workspace_memberships WHERE workspace_id=$1 AND user_id=$2", workspaceID, targetUserID).Scan(&accessScope); err != nil {
+			return MemberProjection{}, err
+		}
+		if accessScope != AccessWorkspace {
+			return MemberProjection{}, ErrForbidden
+		}
+	}
 	if current == "owner" {
 		n, err := otherActiveOwners(ctx, tx, workspaceID, targetUserID)
 		if err != nil {
@@ -471,8 +493,11 @@ func UpdateWorkspaceMemberRole(ctx context.Context, pool *pgxpool.Pool, actorID 
 		newRole, time.Now().UTC(), workspaceID, targetUserID); err != nil {
 		return MemberProjection{}, err
 	}
-	m := MemberProjection{UserID: targetUserID, Role: newRole}
-	if err := tx.QueryRow(ctx, "SELECT username, display_name FROM users WHERE id = $1", targetUserID).Scan(&m.Username, &m.DisplayName); err != nil {
+	if err := discardInaccessibleTimers(ctx, tx, workspaceID, targetUserID); err != nil {
+		return MemberProjection{}, err
+	}
+	m, err := readMember(ctx, tx, workspaceID, targetUserID)
+	if err != nil {
 		return MemberProjection{}, err
 	}
 	if err := RecordAuditEvent(ctx, tx, actorID, "workspace.member_role_updated", map[string]any{
@@ -506,6 +531,9 @@ func RemoveWorkspaceMember(ctx context.Context, pool *pgxpool.Pool, actorID *uui
 	if _, err := tx.Exec(ctx, "DELETE FROM workspace_memberships WHERE workspace_id = $1 AND user_id = $2", workspaceID, targetUserID); err != nil {
 		return err
 	}
+	if err := discardInaccessibleTimers(ctx, tx, workspaceID, targetUserID); err != nil {
+		return err
+	}
 	if err := RecordAuditEvent(ctx, tx, actorID, "workspace.member_removed", map[string]any{
 		"workspace_id": workspaceID, "target_user_id": targetUserID,
 	}); err != nil {
@@ -536,7 +564,7 @@ func TransferWorkspaceOwnership(ctx context.Context, pool *pgxpool.Pool, actorID
 		 SELECT 1 FROM workspace_memberships wm
 		 JOIN users u ON u.id = wm.user_id
 		 WHERE wm.workspace_id = $1 AND wm.user_id = $2
-		   AND u.disabled_at IS NULL
+		   AND wm.access_scope = 'workspace' AND u.disabled_at IS NULL
 	 )`, workspaceID, targetUserID).Scan(&targetActive); err != nil {
 		return err
 	}
@@ -581,7 +609,7 @@ func CreateWorkspace(ctx context.Context, pool *pgxpool.Pool, userID uuid.UUID, 
 		return WorkspaceProjection{}, err
 	}
 	defer tx.Rollback(ctx)
-	w := WorkspaceProjection{ID: uuid.New(), Name: name, Slug: slug, Role: "owner"}
+	w := WorkspaceProjection{ID: uuid.New(), Name: name, Slug: slug, Role: "owner", AccessScope: AccessWorkspace}
 	if _, err := tx.Exec(ctx, "INSERT INTO workspaces (id, name, slug) VALUES ($1, $2, $3)", w.ID, name, slug); err != nil {
 		return WorkspaceProjection{}, MapErr(err)
 	}
@@ -676,6 +704,14 @@ func GetUserAvatar(ctx context.Context, db Querier, viewerID, userID uuid.UUID) 
 				SELECT 1 FROM workspace_memberships target
 				JOIN workspace_memberships viewer ON viewer.workspace_id = target.workspace_id
 				WHERE target.user_id = $1 AND viewer.user_id = $2
+				  AND (viewer.access_scope='workspace' OR EXISTS (
+				      SELECT 1 FROM workspace_project_access v
+				      WHERE v.workspace_id=viewer.workspace_id AND v.user_id=viewer.user_id
+				        AND (target.access_scope='workspace' OR EXISTS (
+				            SELECT 1 FROM workspace_project_access t
+				            WHERE t.workspace_id=v.workspace_id AND t.user_id=target.user_id AND t.project_id=v.project_id
+				        ))
+				  ))
 			)
 		)`, userID, viewerID).
 		Scan(&data, &mime, &updated)

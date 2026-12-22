@@ -27,9 +27,19 @@
   let {
     workspace,
     onselectproject,
+    currentUserId,
+    onleave,
   }: {
-    workspace: { id: string; name: string; slug: string; role: string };
+    workspace: {
+      id: string;
+      name: string;
+      slug: string;
+      role: string;
+      access_scope?: "workspace" | "projects";
+    };
     onselectproject?: (project: Project) => void;
+    currentUserId?: string;
+    onleave?: () => void;
   } = $props();
 
   let projects = $state<Project[]>([]);
@@ -40,6 +50,38 @@
   let archivedView = $state(false);
   let listFailed = $state(false);
   let changingProject = $state<string | null>(null);
+  let leaving = $state(false);
+
+  async function leaveWorkspace() {
+    if (
+      !currentUserId ||
+      leaving ||
+      !(await ask({
+        title: `Leave ${workspace.name}?`,
+        description:
+          "You will lose access to your shared projects until an owner or admin adds you again.",
+        confirm: "Leave workspace",
+        danger: true,
+      }))
+    )
+      return;
+    leaving = true;
+    try {
+      const res = await fetch(
+        `/api/v1/workspaces/${workspace.id}/members/${currentUserId}`,
+        {
+          method: "DELETE",
+          headers: { "X-CSRF-Token": getCsrfToken() || "" },
+        },
+      );
+      if (!res.ok) throw new Error();
+      onleave?.();
+    } catch {
+      errorMessage = "Could not leave the workspace. Try again.";
+    } finally {
+      leaving = false;
+    }
+  }
   let editingProject = $state<Project | null>(null);
 
   // Live progress per project, read with bounded limit=1 count queries.
@@ -376,9 +418,13 @@
   <div class="page-head">
     <div>
       <h2 id="projects-heading" tabindex="-1">Projects</h2>
-      <p>
-        Each project has its own key, tasks and workflow in {workspace.name}.
-      </p>
+      {#if workspace.access_scope === "projects"}
+        <p>Projects shared with you in {workspace.name}.</p>
+      {:else}
+        <p>
+          Each project has its own key, tasks and workflow in {workspace.name}.
+        </p>
+      {/if}
     </div>
     {#if canManageProjects}
       <div class="page-actions">
@@ -391,6 +437,10 @@
           </Button>
         {/if}
       </div>
+    {:else if workspace.access_scope === "projects" && currentUserId && onleave}
+      <Button variant="quiet" disabled={leaving} onclick={leaveWorkspace}
+        >Leave workspace</Button
+      >
     {/if}
   </div>
 
@@ -583,16 +633,24 @@
   {:else if projects.length === 0}
     <div class="empty">
       <span class="empty-mark"><Icon name="folder" size={22} /></span>
-      <h3>No projects yet</h3>
-      <p>
-        Projects group related tasks under one key and one workflow, so everyone
-        reads status the same way.
-      </p>
+      <h3>
+        {workspace.access_scope === "projects"
+          ? "No projects shared yet"
+          : "No projects yet"}
+      </h3>
+      {#if workspace.access_scope === "projects"}
+        <p>Ask a workspace owner or admin to grant you access to a project.</p>
+      {:else}
+        <p>
+          Projects group related tasks under one key and one workflow, so
+          everyone reads status the same way.
+        </p>
+      {/if}
       {#if canManageProjects}
         <Button variant="primary" onclick={() => (showCreate = true)}>
           {#snippet children()}Create your first project{/snippet}
         </Button>
-      {:else}
+      {:else if workspace.access_scope !== "projects"}
         <p>Ask a workspace owner or admin to create one.</p>
       {/if}
     </div>

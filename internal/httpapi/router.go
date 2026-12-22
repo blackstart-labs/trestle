@@ -103,6 +103,7 @@ func Router(pool *pgxpool.Pool, timeout time.Duration, cfg config.Config, assets
 	mux.HandleFunc("GET "+ws+"/members", s.auth(s.listMembers))
 	mux.HandleFunc("POST "+ws+"/members", s.auth(s.addMember))
 	mux.HandleFunc("PATCH "+ws+"/members/{user_id}", s.auth(s.updateMemberRole))
+	mux.HandleFunc("PUT "+ws+"/members/{user_id}/access", s.auth(s.updateMemberAccess))
 	mux.HandleFunc("DELETE "+ws+"/members/{user_id}", s.auth(s.removeMember))
 	mux.HandleFunc("POST "+ws+"/transfer-ownership", s.auth(s.transferOwnership))
 
@@ -112,6 +113,7 @@ func Router(pool *pgxpool.Pool, timeout time.Duration, cfg config.Config, assets
 	mux.HandleFunc("GET "+ws+"/projects", s.auth(s.listProjects))
 	mux.HandleFunc("POST "+ws+"/projects", s.auth(s.createProject))
 	mux.HandleFunc("GET "+p, s.auth(s.getProject))
+	mux.HandleFunc("GET "+p+"/members", s.auth(s.listProjectMembers))
 	mux.HandleFunc("PATCH "+p, s.auth(s.updateProject))
 	mux.HandleFunc("POST "+p+"/archive", s.auth(s.archiveProject))
 	mux.HandleFunc("POST "+p+"/restore", s.auth(s.restoreProject))

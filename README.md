@@ -35,7 +35,7 @@ The Go (`net/http`) backend embeds a Svelte 5 frontend in a single application b
 
 ## Features
 
-- **Workspaces and roles:** Isolated Workspaces with Owner, Admin, Member and Guest access. Guests have read-only Workspace access; private projects and invitation links are not implemented.
+- **Workspaces and roles:** Isolated Workspaces with Owner, Admin, Member and Guest access. Owners and Admins have whole-workspace access; Members and Guests can be granted whole-workspace access or only selected projects. Guests can view and comment, but cannot edit tasks. Invitation links are not implemented.
 - **Projects and tasks:** Human-readable task keys, priorities, due dates, Markdown descriptions, labels, subtasks, assignees and dependency links.
 - **List and Kanban views:** Switch between task lists and workflow boards. Move work using drag-and-drop or the status control, with completion calculated from real tasks.
 - **Planning:** Milestones, goals, objectives, key results, cycles and modules linked to work. Full Gantt scheduling and a task calendar remain planned.

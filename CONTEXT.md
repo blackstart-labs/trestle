@@ -14,8 +14,10 @@ several workspaces. _Avoid_: Account when referring to workspace ownership.
 **Workspace**: A tenant containing members and their projects, work, and
 knowledge. _Avoid_: Organization as a second, overlapping tenant level.
 
-**Membership**: A user's association with a workspace or project, including
-their role at that scope.
+**Membership**: A user's association with a workspace, including their role and
+access scope. Whole-workspace access covers all current and future projects.
+Project-only access grants explicit access to selected projects; only Members
+and Guests may use it.
 
 **Team**: A named group of workspace members. A team is not a tenant or an
 implicit grant of unrestricted access.
@@ -71,7 +73,7 @@ associated metadata. _Avoid_: A folder path as its sole identity.
 _Avoid_: Database when confused with Trestle's persistence database.
 
 **Board**: A Workspace-owned visual canvas, saved as editable objects rather
-than a flattened image. All Workspace members can read it; guests cannot edit.
+than a flattened image. Whole-workspace members can read it; guests cannot edit. Project-only members do not have access to Workspace Boards.
 
 **Diagram**: A Board for labeled shapes and directed connections, such as a
 flowchart. It is not a Task Board view or a second Task store.

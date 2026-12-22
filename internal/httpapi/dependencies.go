@@ -7,6 +7,8 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/maruf-pfc/trestle/internal/identity"
 	"github.com/maruf-pfc/trestle/internal/projects"
 )
 
@@ -57,6 +59,18 @@ func (s *Server) listTaskDependencies(w http.ResponseWriter, r *http.Request, se
 		storeError(w, err, "failed to list task dependencies", "")
 		return
 	}
+	if access := requestAccess(r); access.Scope == identity.AccessProjects {
+		filter := func(links []projects.DependencyLink) []projects.DependencyLink {
+			visible := make([]projects.DependencyLink, 0, len(links))
+			for _, link := range links {
+				if access.Allows(link.Task.ProjectID) {
+					visible = append(visible, link)
+				}
+			}
+			return visible
+		}
+		deps.BlockedBy, deps.Blocks = filter(deps.BlockedBy), filter(deps.Blocks)
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"blocked_by": mapSlice(deps.BlockedBy, toDependencyItem),
 		"blocks":     mapSlice(deps.Blocks, toDependencyItem),
@@ -88,6 +102,18 @@ func (s *Server) addTaskDependency(w http.ResponseWriter, r *http.Request, sessi
 		return
 	}
 
+	if access := requestAccess(r); access.Scope == identity.AccessProjects {
+		var relatedProject uuid.UUID
+		err := s.Pool.QueryRow(r.Context(), `SELECT project_id FROM tasks WHERE workspace_id=$1 AND id=$2`, ids[0], relatedID).Scan(&relatedProject)
+		if errors.Is(err, pgx.ErrNoRows) || (err == nil && !access.Allows(relatedProject)) {
+			notFound(w)
+			return
+		}
+		if err != nil {
+			internal(w, "failed to check dependency project", err)
+			return
+		}
+	}
 	link, err := projects.AddTaskDependency(r.Context(), s.Pool, &session.User.ID,
 		ids[0], ids[1], ids[2], relatedID, direction)
 	switch {
@@ -114,6 +140,20 @@ func (s *Server) removeTaskDependency(w http.ResponseWriter, r *http.Request, se
 	ids, _, ok := s.scope(w, r, session, false, "project_id", "task_id", "dependency_id")
 	if !ok {
 		return
+	}
+	if access := requestAccess(r); access.Scope == identity.AccessProjects {
+		var otherProject uuid.UUID
+		err := s.Pool.QueryRow(r.Context(), `SELECT t.project_id FROM task_dependencies d
+			JOIN tasks t ON t.id=CASE WHEN d.task_id=$3 THEN d.depends_on_task_id ELSE d.task_id END
+			WHERE d.workspace_id=$1 AND d.id=$2 AND (d.task_id=$3 OR d.depends_on_task_id=$3)`, ids[0], ids[3], ids[2]).Scan(&otherProject)
+		if errors.Is(err, pgx.ErrNoRows) || (err == nil && !access.Allows(otherProject)) {
+			notFound(w)
+			return
+		}
+		if err != nil {
+			internal(w, "failed to check dependency project", err)
+			return
+		}
 	}
 	if err := projects.RemoveTaskDependency(r.Context(), s.Pool, &session.User.ID,
 		ids[0], ids[1], ids[2], ids[3]); err != nil {

@@ -13,23 +13,26 @@ import (
 )
 
 type workspaceItem struct {
-	ID        string  `json:"id"`
-	Name      string  `json:"name"`
-	Slug      string  `json:"slug"`
-	Role      string  `json:"role"`
-	AvatarURL *string `json:"avatar_url,omitempty"`
-}
-
-type memberItem struct {
-	UserID      string  `json:"user_id"`
-	Username    string  `json:"username"`
-	DisplayName string  `json:"display_name"`
+	AccessScope string  `json:"access_scope"`
+	ID          string  `json:"id"`
+	Name        string  `json:"name"`
+	Slug        string  `json:"slug"`
 	Role        string  `json:"role"`
 	AvatarURL   *string `json:"avatar_url,omitempty"`
 }
 
+type memberItem struct {
+	AccessScope string      `json:"access_scope"`
+	ProjectIDs  []uuid.UUID `json:"project_ids,omitempty"`
+	UserID      string      `json:"user_id"`
+	Username    string      `json:"username"`
+	DisplayName string      `json:"display_name"`
+	Role        string      `json:"role"`
+	AvatarURL   *string     `json:"avatar_url,omitempty"`
+}
+
 func toWorkspaceItem(ws identity.WorkspaceProjection) workspaceItem {
-	item := workspaceItem{ID: ws.ID.String(), Name: ws.Name, Slug: ws.Slug, Role: ws.Role}
+	item := workspaceItem{ID: ws.ID.String(), Name: ws.Name, Slug: ws.Slug, Role: ws.Role, AccessScope: ws.AccessScope}
 	if ws.HasAvatar {
 		u := "/api/v1/workspaces/" + ws.ID.String() + "/image"
 		item.AvatarURL = &u
@@ -38,7 +41,7 @@ func toWorkspaceItem(ws identity.WorkspaceProjection) workspaceItem {
 }
 
 func toMember(m identity.MemberProjection) memberItem {
-	item := memberItem{UserID: m.UserID.String(), Username: m.Username, DisplayName: m.DisplayName, Role: m.Role}
+	item := memberItem{UserID: m.UserID.String(), Username: m.Username, DisplayName: m.DisplayName, Role: m.Role, AccessScope: m.AccessScope, ProjectIDs: m.ProjectIDs}
 	if m.HasAvatar {
 		u := "/api/v1/users/" + m.UserID.String() + "/avatar"
 		item.AvatarURL = &u
@@ -128,8 +131,10 @@ func (s *Server) addMember(w http.ResponseWriter, r *http.Request, session *Auth
 		return
 	}
 	var req struct {
-		Username *string `json:"username"`
-		Role     *string `json:"role"`
+		Username    *string     `json:"username"`
+		Role        *string     `json:"role"`
+		AccessScope *string     `json:"access_scope"`
+		ProjectIDs  []uuid.UUID `json:"project_ids"`
 	}
 	if !decodeJSON(w, r, &req) || !required(w, req.Username, req.Role) {
 		return
@@ -144,6 +149,14 @@ func (s *Server) addMember(w http.ResponseWriter, r *http.Request, session *Auth
 	}
 	if !validRole(*req.Role) {
 		badRequest(w, "Role must be admin, member, or guest")
+		return
+	}
+	accessScope := identity.AccessWorkspace
+	if req.AccessScope != nil {
+		accessScope = *req.AccessScope
+	}
+	if !identity.ValidateAccess(accessScope, *req.Role, req.ProjectIDs) || (accessScope == identity.AccessProjects && len(req.ProjectIDs) == 0) {
+		badRequest(w, "Choose workspace access or one or more projects for a member or guest")
 		return
 	}
 	username, err := identity.ParseUsername(*req.Username)
@@ -163,7 +176,7 @@ func (s *Server) addMember(w http.ResponseWriter, r *http.Request, session *Auth
 		badRequest(w, "Cannot add a disabled user")
 		return
 	}
-	m, err := identity.AddWorkspaceMember(r.Context(), s.Pool, &session.User.ID, ids[0], target.ID, *req.Role)
+	m, err := identity.AddWorkspaceMemberWithAccess(r.Context(), s.Pool, &session.User.ID, ids[0], target.ID, *req.Role, accessScope, req.ProjectIDs)
 	switch {
 	case err == nil:
 		writeJSON(w, http.StatusCreated, toMember(m))
@@ -344,6 +357,7 @@ func (s *Server) updateWorkspace(w http.ResponseWriter, r *http.Request, session
 		return
 	}
 	ws.Role = role
+	ws.AccessScope = identity.AccessWorkspace
 	writeJSON(w, http.StatusOK, toWorkspaceItem(ws))
 }
 
@@ -409,4 +423,70 @@ func (s *Server) deleteWorkspaceImage(w http.ResponseWriter, r *http.Request, se
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// listProjectMembers is the eligible roster for task assignment.
+func (s *Server) listProjectMembers(w http.ResponseWriter, r *http.Request, session *AuthenticatedSession) {
+	ids, _, ok := s.scope(w, r, session, false, "project_id")
+	if !ok {
+		return
+	}
+	var exists bool
+	if err := s.Pool.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM projects WHERE workspace_id=$1 AND id=$2)`, ids[0], ids[1]).Scan(&exists); err != nil {
+		internal(w, "failed to check project", err)
+		return
+	}
+	if !exists {
+		notFound(w)
+		return
+	}
+	list, err := identity.ListProjectMembers(r.Context(), s.Pool, ids[0], ids[1])
+	if err != nil {
+		internal(w, "failed to list project members", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"members": mapSlice(list, toMember)})
+}
+
+func (s *Server) updateMemberAccess(w http.ResponseWriter, r *http.Request, session *AuthenticatedSession) {
+	ids, ok := pathIDs(w, r, "workspace_id", "user_id")
+	if !ok {
+		return
+	}
+	role, ok := s.membership(w, r, ids[0], session.User.ID)
+	if !ok {
+		return
+	}
+	if !isManager(role) || !s.adminMayNotTouchOwner(w, r, role, ids[0], ids[1]) {
+		if !isManager(role) {
+			forbidden(w)
+		}
+		return
+	}
+	var req struct {
+		AccessScope *string     `json:"access_scope"`
+		ProjectIDs  []uuid.UUID `json:"project_ids"`
+	}
+	if !decodeJSON(w, r, &req) || !required(w, req.AccessScope) {
+		return
+	}
+	targetRole, ok := s.membership(w, r, ids[0], ids[1])
+	if !ok {
+		return
+	}
+	if !identity.ValidateAccess(*req.AccessScope, targetRole, req.ProjectIDs) {
+		badRequest(w, "Owners and admins require workspace-wide access; choose valid project grants")
+		return
+	}
+	m, err := identity.UpdateWorkspaceMemberAccess(r.Context(), s.Pool, &session.User.ID, ids[0], ids[1], *req.AccessScope, req.ProjectIDs)
+	switch {
+	case err == nil:
+		writeJSON(w, http.StatusOK, toMember(m))
+	case errors.Is(err, identity.ErrNotFound):
+		notFound(w)
+	case errors.Is(err, identity.ErrForbidden):
+		forbidden(w)
+	default:
+		internal(w, "failed to update member access", err)
+	}
 }

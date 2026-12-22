@@ -75,6 +75,10 @@ func (s *Server) auth(h authedHandler) http.HandlerFunc {
 			writeError(w, http.StatusUnauthorized, "unauthorized", "Authentication required")
 			return
 		}
+		r, ok := s.authorizeWorkspaceRequest(w, r, session.User.ID)
+		if !ok {
+			return
+		}
 		h(w, r, session)
 	}
 }

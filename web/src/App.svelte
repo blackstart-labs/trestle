@@ -29,6 +29,9 @@
 
   let user = $state<User | null>(null);
   let selectedWorkspace = $state<Workspace | null>(null);
+  const projectRestricted = $derived(
+    selectedWorkspace?.access_scope === "projects",
+  );
   let selectedProject = $state<Project | null>(null);
   let boardEditing = $state(false);
   let openTaskId = $state<string | null>(null);
@@ -119,6 +122,8 @@
         })();
         const match = workspaces.find((w) => w.id === lastId);
         selectedWorkspace = match || workspaces[0];
+        if (selectedWorkspace.access_scope === "projects")
+          workspaceTab = "projects";
       }
     } catch {
       // safe fallback
@@ -233,7 +238,7 @@
     go(() => {
       selectedWorkspace = ws;
       selectedProject = null;
-      workspaceTab = "dashboard";
+      workspaceTab = ws.access_scope === "projects" ? "projects" : "dashboard";
     });
   }
 
@@ -251,7 +256,7 @@
   ) {
     go(() => {
       activeTab = "workspaces";
-      workspaceTab = tab;
+      workspaceTab = projectRestricted ? "projects" : tab;
       if (tab !== "members") selectedProject = null;
     });
   }
@@ -623,7 +628,22 @@
         run: () => void signOut(),
       });
     }
-    return list;
+    return projectRestricted
+      ? list.filter(
+          (c) =>
+            ![
+              "go-dashboard",
+              "go-planning",
+              "go-reports",
+              "go-documents",
+              "go-diagrams",
+              "go-whiteboards",
+              "go-boards",
+              "go-members",
+              "go-integration",
+            ].includes(c.id),
+        )
+      : list;
   });
 
   function handleGlobalKeydown(e: KeyboardEvent) {
@@ -797,7 +817,11 @@
         />
         <span class="ws-text">
           <span class="ws-name">{selectedWorkspace.name}</span>
-          <span class="ws-role">{selectedWorkspace.role}</span>
+          <span class="ws-role"
+            >{selectedWorkspace.role}{projectRestricted
+              ? " · Project access"
+              : ""}</span
+          >
         </span>
         <span class="ws-switch-icon" aria-hidden="true">
           <Icon name="chevron-up-down" size={16} />
@@ -809,20 +833,22 @@
       <p class="nav-group">{user ? "Workspace" : "This instance"}</p>
       {#if user}
         {#if selectedWorkspace}
-          <a
-            href="#workspaces"
-            class:selected={navIsWorkspace && workspaceTab === "dashboard"}
-            aria-current={navIsWorkspace && workspaceTab === "dashboard"
-              ? "page"
-              : undefined}
-            onclick={(e) => {
-              e.preventDefault();
-              openWorkspaceView("dashboard");
-            }}
-          >
-            <Icon name="grid" size={18} />
-            <span>Dashboard</span>
-          </a>
+          {#if !projectRestricted}
+            <a
+              href="#workspaces"
+              class:selected={navIsWorkspace && workspaceTab === "dashboard"}
+              aria-current={navIsWorkspace && workspaceTab === "dashboard"
+                ? "page"
+                : undefined}
+              onclick={(e) => {
+                e.preventDefault();
+                openWorkspaceView("dashboard");
+              }}
+            >
+              <Icon name="grid" size={18} />
+              <span>Dashboard</span>
+            </a>
+          {/if}
           <a
             href="#workspaces"
             class:selected={navIsWorkspace && workspaceTab === "projects"}
@@ -837,75 +863,77 @@
             <Icon name="folder" size={18} />
             <span>Projects</span>
           </a>
-          <a
-            href="#workspaces"
-            class:selected={navIsWorkspace && workspaceTab === "members"}
-            aria-current={navIsWorkspace && workspaceTab === "members"
-              ? "page"
-              : undefined}
-            onclick={(e) => {
-              e.preventDefault();
-              openWorkspaceView("members");
-            }}
-          >
-            <Icon name="users" size={18} />
-            <span>Members</span>
-          </a>
-          <a
-            href="#workspaces"
-            class:selected={navIsWorkspace && workspaceTab === "planning"}
-            aria-current={navIsWorkspace && workspaceTab === "planning"
-              ? "page"
-              : undefined}
-            onclick={(e) => {
-              e.preventDefault();
-              openWorkspaceView("planning");
-            }}><Icon name="workflow" size={18} /><span>Planning</span></a
-          >
-          <a
-            href="#workspaces"
-            class:selected={navIsWorkspace && workspaceTab === "reports"}
-            aria-current={navIsWorkspace && workspaceTab === "reports"
-              ? "page"
-              : undefined}
-            onclick={(e) => {
-              e.preventDefault();
-              openWorkspaceView("reports");
-            }}><Icon name="clock" size={18} /><span>Time reports</span></a
-          >
-          <a
-            href="#workspaces"
-            class:selected={navIsWorkspace && workspaceTab === "documents"}
-            aria-current={navIsWorkspace && workspaceTab === "documents"
-              ? "page"
-              : undefined}
-            onclick={(e) => {
-              e.preventDefault();
-              openWorkspaceView("documents");
-            }}><Icon name="layers" size={18} /><span>Documents</span></a
-          >
-          <a
-            href="#workspaces"
-            class:selected={navIsWorkspace && workspaceTab === "diagrams"}
-            aria-current={navIsWorkspace && workspaceTab === "diagrams"
-              ? "page"
-              : undefined}
-            onclick={(e) => {
-              e.preventDefault();
-              openWorkspaceView("diagrams");
-            }}><Icon name="workflow" size={18} /><span>Diagrams</span></a
-          >
-          <a
-            href="#workspaces"
-            class:selected={navIsWorkspace && workspaceTab === "whiteboards"}
-            aria-current={navIsWorkspace && workspaceTab === "whiteboards"
-              ? "page"
-              : undefined}
-            onclick={(e) => {
-              e.preventDefault();
-              openWorkspaceView("whiteboards");
-            }}><Icon name="palette" size={18} /><span>Whiteboards</span></a
-          >
+          {#if !projectRestricted}
+            <a
+              href="#workspaces"
+              class:selected={navIsWorkspace && workspaceTab === "members"}
+              aria-current={navIsWorkspace && workspaceTab === "members"
+                ? "page"
+                : undefined}
+              onclick={(e) => {
+                e.preventDefault();
+                openWorkspaceView("members");
+              }}
+            >
+              <Icon name="users" size={18} />
+              <span>Members</span>
+            </a>
+            <a
+              href="#workspaces"
+              class:selected={navIsWorkspace && workspaceTab === "planning"}
+              aria-current={navIsWorkspace && workspaceTab === "planning"
+                ? "page"
+                : undefined}
+              onclick={(e) => {
+                e.preventDefault();
+                openWorkspaceView("planning");
+              }}><Icon name="workflow" size={18} /><span>Planning</span></a
+            >
+            <a
+              href="#workspaces"
+              class:selected={navIsWorkspace && workspaceTab === "reports"}
+              aria-current={navIsWorkspace && workspaceTab === "reports"
+                ? "page"
+                : undefined}
+              onclick={(e) => {
+                e.preventDefault();
+                openWorkspaceView("reports");
+              }}><Icon name="clock" size={18} /><span>Time reports</span></a
+            >
+            <a
+              href="#workspaces"
+              class:selected={navIsWorkspace && workspaceTab === "documents"}
+              aria-current={navIsWorkspace && workspaceTab === "documents"
+                ? "page"
+                : undefined}
+              onclick={(e) => {
+                e.preventDefault();
+                openWorkspaceView("documents");
+              }}><Icon name="layers" size={18} /><span>Documents</span></a
+            >
+            <a
+              href="#workspaces"
+              class:selected={navIsWorkspace && workspaceTab === "diagrams"}
+              aria-current={navIsWorkspace && workspaceTab === "diagrams"
+                ? "page"
+                : undefined}
+              onclick={(e) => {
+                e.preventDefault();
+                openWorkspaceView("diagrams");
+              }}><Icon name="workflow" size={18} /><span>Diagrams</span></a
+            >
+            <a
+              href="#workspaces"
+              class:selected={navIsWorkspace && workspaceTab === "whiteboards"}
+              aria-current={navIsWorkspace && workspaceTab === "whiteboards"
+                ? "page"
+                : undefined}
+              onclick={(e) => {
+                e.preventDefault();
+                openWorkspaceView("whiteboards");
+              }}><Icon name="palette" size={18} /><span>Whiteboards</span></a
+            >
+          {/if}
         {:else}
           <a
             href="#workspaces"
@@ -1196,6 +1224,8 @@
           {:else}
             <ProjectsView
               workspace={selectedWorkspace}
+              currentUserId={user.id}
+              onleave={switchWorkspace}
               onselectproject={(proj) => openProject(proj)}
             />
           {/if}
@@ -1258,7 +1288,11 @@
             settingsSection = sec;
           }}
           ondomainedit={(dirty) => (domainDirty = dirty)}
-          onselectworkspace={(ws) => (selectedWorkspace = ws)}
+          onselectworkspace={(ws) => {
+            if (selectedWorkspace?.id !== ws.id) selectedProject = null;
+            selectedWorkspace = ws;
+            if (ws.access_scope === "projects") workspaceTab = "projects";
+          }}
           onworkspaceupdated={(ws) => {
             selectedWorkspace = ws;
           }}

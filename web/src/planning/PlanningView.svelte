@@ -114,7 +114,10 @@
         api(`/api/v1/workspaces/${workspace.id}/members`),
       ]);
       projects = p.projects;
-      members = m.members;
+      members = m.members.filter(
+        (person: { access_scope?: string }) =>
+          person.access_scope !== "projects",
+      );
     } catch (e) {
       error = message(e);
     }

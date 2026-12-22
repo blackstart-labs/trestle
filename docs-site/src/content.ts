@@ -98,15 +98,17 @@ export const SECTIONS: DocSection[] = [
     title: "Members, Roles & Access",
     category: "Workspaces & Teams",
     badge: "Roles",
-    summary: "Managing team members, permission tiers (Owner, Admin, Member, Guest), and ownership transfer.",
+    summary: "Manage member roles, whole-workspace and selected-project access, and ownership transfer.",
     metaTitle: "Team Members, Permission Tiers & Role Access | Trestle Documentation",
-    metaDescription: "Detailed guide to Trestle's role-based access control (RBAC). Configure Owner, Admin, Member, and Guest permission tiers and add existing instance users.",
+    metaDescription: "Detailed guide to Trestle's role-based access control (RBAC). Configure roles, grant access to the whole workspace or specific projects, and manage existing instance users.",
     keywords: [
       "workspace members",
       "role based access control",
       "rbac",
       "permission tiers",
       "workspace owner",
+      "project access",
+      "project-only members",
       "add existing users",
       "ownership transfer"
     ]

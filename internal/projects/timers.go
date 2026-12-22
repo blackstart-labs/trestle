@@ -81,7 +81,12 @@ func LookupTimerTask(ctx context.Context, db Querier, taskID uuid.UUID) (TimerTa
 // GetActiveTimer returns nil when the user has no running timer.
 func GetActiveTimer(ctx context.Context, db Querier, userID uuid.UUID) (*Timer, error) {
 	tm, err := scanTimer(db.QueryRow(ctx, timerColumns+`
-		WHERE tm.user_id = $1 AND tm.state = 'active'`, userID))
+		WHERE tm.user_id = $1 AND tm.state = 'active'
+		  AND EXISTS (SELECT 1 FROM workspace_memberships wm
+		      WHERE wm.workspace_id=tm.workspace_id AND wm.user_id=tm.user_id AND wm.role<>'guest'
+		        AND (wm.access_scope='workspace' OR EXISTS (
+		            SELECT 1 FROM workspace_project_access pa
+		            WHERE pa.workspace_id=wm.workspace_id AND pa.user_id=wm.user_id AND pa.project_id=tm.project_id)))`, userID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -113,6 +118,34 @@ func StartTimer(ctx context.Context, pool *pgxpool.Pool, userID, workspaceID, ta
 	}
 	defer tx.Rollback(ctx)
 
+	// Membership changes lock the workspace row before changing grants and
+	// discarding inaccessible timers. Hold a compatible read lock until this
+	// start commits, so a concurrent revocation cannot leave an orphan timer.
+	var lockedWorkspace uuid.UUID
+	if err := tx.QueryRow(ctx, "SELECT id FROM workspaces WHERE id=$1 FOR KEY SHARE", workspaceID).Scan(&lockedWorkspace); err != nil {
+		return Timer{}, mapErr(err)
+	}
+	var projectID uuid.UUID
+	var archived bool
+	err = tx.QueryRow(ctx, `SELECT t.project_id, p.archived_at IS NOT NULL
+		FROM tasks t JOIN projects p ON p.id = t.project_id
+		WHERE t.id = $1 AND t.workspace_id = $2
+          AND EXISTS (SELECT 1 FROM workspace_memberships wm
+              JOIN users u ON u.id=wm.user_id
+              WHERE wm.workspace_id=t.workspace_id AND wm.user_id=$3 AND wm.role<>'guest' AND u.disabled_at IS NULL
+                AND (wm.access_scope='workspace' OR EXISTS (
+                    SELECT 1 FROM workspace_project_access pa
+                    WHERE pa.workspace_id=wm.workspace_id AND pa.user_id=wm.user_id AND pa.project_id=t.project_id)))`, taskID, workspaceID, userID).Scan(&projectID, &archived)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Timer{}, ErrNotFound
+	}
+	if err != nil {
+		return Timer{}, err
+	}
+	if archived {
+		return Timer{}, ErrTimerTaskUnavailable
+	}
+
 	existing, err := scanTimer(tx.QueryRow(ctx, timerColumns+`
 		WHERE tm.user_id = $1 AND tm.state = 'active' FOR UPDATE`, userID))
 	switch {
@@ -131,21 +164,6 @@ func StartTimer(ctx context.Context, pool *pgxpool.Pool, userID, workspaceID, ta
 		}
 	case !errors.Is(err, pgx.ErrNoRows):
 		return Timer{}, err
-	}
-
-	var projectID uuid.UUID
-	var archived bool
-	err = tx.QueryRow(ctx, `SELECT t.project_id, p.archived_at IS NOT NULL
-		FROM tasks t JOIN projects p ON p.id = t.project_id
-		WHERE t.id = $1 AND t.workspace_id = $2`, taskID, workspaceID).Scan(&projectID, &archived)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return Timer{}, ErrNotFound
-	}
-	if err != nil {
-		return Timer{}, err
-	}
-	if archived {
-		return Timer{}, ErrTimerTaskUnavailable
 	}
 
 	now := time.Now().UTC()
@@ -354,7 +372,7 @@ func SetTimerPaused(ctx context.Context, pool *pgxpool.Pool, user, id uuid.UUID,
 	defer tx.Rollback(ctx)
 	var state string
 	var wasPaused *time.Time
-	err = tx.QueryRow(ctx, `SELECT tm.state,tm.paused_at FROM task_timers tm JOIN workspace_members m ON m.workspace_id=tm.workspace_id AND m.user_id=tm.user_id WHERE tm.id=$1 AND tm.user_id=$2 AND m.role<>'guest' FOR UPDATE OF tm`, id, user).Scan(&state, &wasPaused)
+	err = tx.QueryRow(ctx, `SELECT tm.state,tm.paused_at FROM task_timers tm JOIN workspace_memberships m ON m.workspace_id=tm.workspace_id AND m.user_id=tm.user_id WHERE tm.id=$1 AND tm.user_id=$2 AND m.role<>'guest' FOR UPDATE OF tm`, id, user).Scan(&state, &wasPaused)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Timer{}, ErrNotFound
 	}
