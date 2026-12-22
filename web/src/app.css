@@ -154,6 +154,24 @@ hr {
   border: 0;
 }
 
+/* File pickers keep the native input accessible without giving it the
+   full-width field box. Anchor it inside its visible, keyboard-focusable
+   label so it never makes a narrow page scroll horizontally. */
+.file-picker-label {
+  position: relative;
+}
+
+.file-picker-label > input.visually-hidden {
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  margin: 0;
+}
+
+.file-picker-label:has(input:focus-visible) {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+
 .num {
   font-variant-numeric: tabular-nums;
 }
@@ -408,7 +426,13 @@ button.btn-link:hover:not(:disabled) {
 }
 
 /* Fields */
-input:not([type="checkbox"], [type="radio"], [type="color"], [type="range"]),
+input:not(
+  .visually-hidden,
+  [type="checkbox"],
+  [type="radio"],
+  [type="color"],
+  [type="range"]
+),
 select,
 textarea {
   width: 100%;

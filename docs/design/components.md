@@ -49,7 +49,7 @@ Shared floating menus and pickers fit the visual viewport (including software ke
   edit. Changing sections, leaving Settings, and reloading guard unsaved changes.
   Domains, Profile and Workspace use `.settings-panel-heading` and
   `.settings-form-actions` for the same padded-panel headers and right-aligned
-  save actions. Profile and Workspace image-upload actions wrap at narrow widths, including 200% text. Reverse proxy addresses use the shared inset row treatment.
+  save actions. Profile and Workspace image-upload actions wrap at narrow widths, including 200% text. Native file inputs use `.visually-hidden` inside `.file-picker-label`; the shared styles anchor the clipped input within the label and expose its keyboard focus ring on the visible label. Reverse proxy addresses use the shared inset row treatment.
   Domains is a Settings tab and command palette destination at `#domains`.
 
 - **Settings → Integration** selects an active Project in the current Workspace.

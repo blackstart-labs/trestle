@@ -6,6 +6,7 @@
 - Windows runner distinguishes a failed WinGet Docker Desktop install from a successful install or explicit restart request.
 - Discovers per-user and machine Docker Desktop installations, preserves portable tool PATH entries, and selects a ready Docker or Podman engine.
 - Safe existing-checkout handling and actionable Windows setup/recovery documentation.
+- Hidden avatar-upload inputs no longer create horizontal page overflow at 320px and 360px; the visible upload label shows keyboard focus.
 - Updated vulnerable transitive `parse5` to 8.1.1.
 
 ### Added
