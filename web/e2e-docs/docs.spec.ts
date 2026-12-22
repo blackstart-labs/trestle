@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
 const sections = [
-  ["release-notes", "What's new in v0.3.0"],
+  ["release-notes", "What's new in v0.3.1"],
   ["self-hosting", "Installation & Self-Hosting"],
   ["native-hosting", "Native Hosting & Android"],
   ["integrations", "Chat Integrations & Security"],

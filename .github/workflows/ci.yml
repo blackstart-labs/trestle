@@ -11,6 +11,21 @@ permissions:
   contents: read
 
 jobs:
+  windows-runner:
+    name: Windows runner (PowerShell 7 and 5.1)
+    runs-on: windows-2025
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: PowerShell 7 installer regression
+        shell: pwsh
+        run: ./tests/windows-runtime.ps1
+      - name: Windows PowerShell 5.1 installer regression
+        shell: powershell
+        run: ./tests/windows-runtime.ps1
+
   # ----------------------------------------------------------------------------
   # Stage 1: Frontend lint, type check, unit tests, dependency audit & build
   # ----------------------------------------------------------------------------
